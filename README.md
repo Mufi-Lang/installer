@@ -1,10 +1,10 @@
 # MufiZ installer
 
-Install MufiZ and the `mufizup` version manager on macOS and Linux. The
+Install MufiZ and the `mufizup` version manager on macOS, Linux, and Windows. The
 [installer website](https://install.mufi-lang.org/) has the same commands
 and a downloadable copy of the script.
 
-## Install
+## Install on macOS and Linux
 
 ```sh
 curl -fsSL https://install.mufi-lang.org/installer.sh \
@@ -26,6 +26,19 @@ your shell's `PATH`. If `mufizup` is missing, rerun the install command.
 You can also [download the script from GitHub](https://raw.githubusercontent.com/Mufi-Lang/installer/main/installer.sh)
 and run `sudo sh ./installer.sh install` from the download directory.
 
+## Install on Windows
+
+In PowerShell, download and run the Windows installer:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri https://install.mufi-lang.org/installer.ps1 -OutFile installer.ps1
+.\installer.ps1 install
+```
+
+Both commands are installed in `%LOCALAPPDATA%\MufiZ\bin` and added to
+your user PATH. Open a new terminal and run `mufiz --version` and
+`mufizup --help`. Use the same manager commands below without `sudo`.
+
 ## Use mufizup
 
 | Command | What it does |
@@ -36,10 +49,6 @@ and run `sudo sh ./installer.sh install` from the download directory.
 | `sudo mufizup install-version 0.11.0` | Installs a specific release. |
 | `sudo mufizup remove` | Removes both installed commands. |
 | `mufizup --help` | Shows command usage. |
-
-If you installed with Homebrew, use `brew upgrade mufiz`. On Windows,
-use the [Mufi Scoop bucket](https://github.com/Mustafif/mufi-bucket)
-and update with `scoop update mufiz`.
 
 See the [website maintenance notes](docs/README.md) to preview the site and
 update its copy of the installer.

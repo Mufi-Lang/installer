@@ -28,6 +28,8 @@ sh -n docs/installer.sh
 cmp installer.sh docs/installer.sh
 ```
 
+The Windows installer is maintained directly in `docs/installer.ps1`.
+
 Keep the commands in `index.html` and the root README in sync with the
 installer's help text. GitHub Pages serves the `docs/` directory, with the
 custom domain recorded in `docs/CNAME`.

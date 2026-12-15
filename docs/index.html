@@ -18,7 +18,8 @@
     <div class="wrap header-inner">
       <a href="https://mufi-lang.org/"><img id="site-logo" src="assets/branding/logo-light.svg" data-dark-src="assets/branding/logo-dark.svg" alt="Mufi-lang home" width="150" height="42"></a>
       <nav aria-label="Main navigation">
-        <a href="#install" aria-current="location">Install</a>
+        <a href="#install" aria-current="location">macOS and Linux</a>
+        <a href="#windows">Windows</a>
         <a href="https://docs.mufi-lang.org/">Docs</a>
         <a href="https://github.com/Mufi-Lang/installer">GitHub</a>
       </nav>
@@ -26,8 +27,8 @@
         <span>Theme</span>
         <select id="site-theme">
           <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
+          <option value="light">☀ Light</option>
+          <option value="dark">☾ Dark</option>
         </select>
       </label>
     </div>
@@ -37,7 +38,7 @@
     <section class="hero wrap" id="install" aria-labelledby="install-title">
       <div>
         <h1 id="install-title">Install MufiZ</h1>
-        <p class="intro">Get the MufiZ compiler and the <code>mufizup</code> version manager on macOS or Linux.</p>
+        <p class="intro">Get the MufiZ compiler and the <code>mufizup</code> version manager on macOS, Linux, or Windows.</p>
         <div class="actions">
           <a class="button primary" href="installer.sh" download>Download installer.sh</a>
           <a class="button secondary" href="https://github.com/Mufi-Lang/MufiZ/releases">View releases</a>
@@ -77,20 +78,16 @@ mufizup --help</code></pre>
     <section class="wrap section-grid" aria-labelledby="alternatives-title">
       <div>
         <h2 id="alternatives-title">Other ways to install</h2>
-        <p>Use your package manager to install and update MufiZ directly.</p>
+        <p>Use PowerShell on Windows, or run a local copy of the shell installer on macOS and Linux.</p>
       </div>
       <div class="install-options">
-        <details>
-          <summary>Homebrew <span>macOS and Linux</span></summary>
-          <pre><code>brew tap Mustafif/homebrew-mufi
-brew install mufiz
-brew upgrade mufiz</code></pre>
-        </details>
-        <details>
-          <summary>Scoop <span>Windows</span></summary>
-          <pre><code>scoop bucket add mufi-bucket https://github.com/Mustafif/mufi-bucket
-scoop install mufiz
-scoop update mufiz</code></pre>
+        <details id="windows" open>
+          <summary>PowerShell installer <span>Windows</span></summary>
+          <p>Installs MufiZ and mufizup for your Windows account. Open a new terminal after installation.</p>
+          <pre><code>Invoke-WebRequest -UseBasicParsing `
+  https://install.mufi-lang.org/installer.ps1 -OutFile installer.ps1
+.\installer.ps1 install</code></pre>
+          <p><a href="installer.ps1" download>Download installer.ps1</a></p>
         </details>
         <details>
           <summary>Install from a downloaded script</summary>
