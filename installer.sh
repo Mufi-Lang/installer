@@ -13,13 +13,15 @@ YELLOW="$(ANSI "33")"
 BOLD="$(ANSI "1")"
 NC="$(ANSI "0")"
 
-# Global variables for cleanup
+BIN_DIR="/usr/local/bin"
+INSTALLER_URL="https://install.mufi-lang.org/installer.sh"
 TEMP_DIR=""
+STAGE_DIR=""
 BACKUP_DIR=""
-INTERRUPTED=0
+INSTALL_IN_PROGRESS=0
 
 print_banner() {
-    clear
+    if [ -t 1 ] && [ -n "${TERM:-}" ]; then clear || :; fi
     cat << "EOF"
  __  ___       ______ _  ____
 |  \/  |      |  ___(_)/_   |
@@ -51,41 +53,16 @@ print_success() {
 }
 
 print_error() {
-    printf "%s✗%s %s\n" "$RED" "$NC" "$1"
+    printf "%s✗%s %s\n" "$RED" "$NC" "$1" >&2
 }
 
 print_warning() {
     printf "%s⚠%s %s\n" "$YELLOW" "$NC" "$1"
 }
 
-# Signal handler for cleanup
-cleanup() {
-    INTERRUPTED=1
-    print_warning "Operation interrupted, cleaning up..."
-
-    if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
-        rm -rf "$TEMP_DIR"
-    fi
-
-    # If we have a backup and the operation was interrupted, offer to restore
-    if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
-        printf "Restore previous version? [y/N]: "
-        read -r response
-        case "$response" in
-            [yY]|[yY][eE][sS]) restore_backup ;;
-            *) remove_backup ;;
-        esac
-    fi
-
-    exit 1
-}
-
-# Set up signal handlers
-trap cleanup INT TERM
-
 check_root() {
-    if [ "$EUID" -ne 0 ]; then
-        print_error "This script must be run as root"
+    if [ "$(id -u)" -ne 0 ]; then
+        print_error "This command needs permission to write to $BIN_DIR. Run it with sudo."
         exit 1
     fi
 }
@@ -105,16 +82,9 @@ check_dependencies() {
 }
 
 check_process_running() {
-    if command -v mufiz >/dev/null 2>&1; then
-        if pgrep -f "mufiz" >/dev/null 2>&1; then
-            print_warning "MufiZ processes are currently running"
-            printf "Continue anyway? [y/N]: "
-            read -r response
-            case "$response" in
-                [yY]|[yY][eE][sS]) ;;
-                *) print_error "Operation cancelled"; exit 1 ;;
-            esac
-        fi
+    if pgrep -x mufiz >/dev/null 2>&1; then
+        print_error "Stop running MufiZ processes before changing the installation."
+        exit 1
     fi
 }
 
@@ -126,70 +96,45 @@ create_temp_dir() {
 }
 
 create_backup() {
-    local bin_dir="/usr/local/bin"
-
-    if [ -f "$bin_dir/mufiz" ] || [ -f "$bin_dir/mufizup" ]; then
-        print_step "Creating backup of existing installation"
-        BACKUP_DIR=$(mktemp -d -t mufiz-backup.XXXXXX) || {
-            print_error "Failed to create backup directory"
-            exit 1
-        }
-
-        if [ -f "$bin_dir/mufiz" ]; then
-            cp "$bin_dir/mufiz" "$BACKUP_DIR/" || {
-                print_error "Failed to backup mufiz binary"
-                exit 1
-            }
+    local name
+    BACKUP_DIR="$STAGE_DIR/backup"
+    mkdir "$BACKUP_DIR" || return 1
+    for name in mufiz mufizup; do
+        if [ -e "$BIN_DIR/$name" ] || [ -L "$BIN_DIR/$name" ]; then
+            if [ -d "$BIN_DIR/$name" ]; then
+                print_error "$BIN_DIR/$name is a directory."
+                return 1
+            fi
+            cp -Pp "$BIN_DIR/$name" "$BACKUP_DIR/$name" || return 1
         fi
-
-        if [ -f "$bin_dir/mufizup" ]; then
-            cp "$bin_dir/mufizup" "$BACKUP_DIR/" || {
-                print_error "Failed to backup mufizup manager"
-                exit 1
-            }
-        fi
-
-        print_success "Backup created at $BACKUP_DIR"
-    fi
+    done
 }
 
 restore_backup() {
-    if [ -z "$BACKUP_DIR" ] || [ ! -d "$BACKUP_DIR" ]; then
-        print_warning "No backup available to restore"
-        return
+    local name failed=0
+    for name in mufiz mufizup; do
+        if [ -e "$BACKUP_DIR/$name" ] || [ -L "$BACKUP_DIR/$name" ]; then
+            mv -f "$BACKUP_DIR/$name" "$BIN_DIR/$name" || failed=1
+        else
+            rm -f "$BIN_DIR/$name" || failed=1
+        fi
+    done
+    if [ "$failed" -ne 0 ]; then
+        print_error "Could not restore the installation. Remaining backups are in $BACKUP_DIR."
+        return 1
     fi
-
-    local bin_dir="/usr/local/bin"
-    print_step "Restoring from backup"
-
-    if [ -f "$BACKUP_DIR/mufiz" ]; then
-        cp "$BACKUP_DIR/mufiz" "$bin_dir/" && chmod +x "$bin_dir/mufiz"
-    fi
-
-    if [ -f "$BACKUP_DIR/mufizup" ]; then
-        cp "$BACKUP_DIR/mufizup" "$bin_dir/" && chmod +x "$bin_dir/mufizup"
-    fi
-
-    remove_backup
-    print_success "Previous version restored"
-}
-
-remove_backup() {
-    if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
-        rm -rf "$BACKUP_DIR"
-        BACKUP_DIR=""
-    fi
+    print_warning "Restored the previous installation state."
 }
 
 get_latest_version() {
     local version
-    version=$(curl -s --max-time 30 https://api.github.com/repos/Mufi-Lang/MufiZ/releases/latest |
+    version=$(curl -fsSL --max-time 30 https://api.github.com/repos/Mufi-Lang/MufiZ/releases/latest |
     grep -o '"tag_name": "v[^"]*' | cut -d'"' -f4) || {
         print_error "Failed to fetch latest version from GitHub"
         exit 1
     }
 
-    if [ -z "$version" ]; then
+    if ! validate_version_format "$version" >/dev/null; then
         print_error "Could not determine latest version"
         exit 1
     fi
@@ -221,7 +166,7 @@ check_version_exists() {
     fi
 
     local exists
-    exists=$(curl -s --max-time 30 "$api_url" | grep -o "\"tag_name\": \"$version\"" | head -1) || {
+    exists=$(curl -fsSL --max-time 30 "$api_url" | grep -o "\"tag_name\": \"$version\"" | head -1) || {
         print_error "Failed to check version availability"
         exit 1
     }
@@ -236,7 +181,7 @@ check_version_exists() {
 get_available_versions() {
     local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases"
 
-    curl -s --max-time 30 "$api_url" | \
+    curl -fsSL --max-time 30 "$api_url" | \
     grep -o '"tag_name": "v[^"]*"' | \
     cut -d'"' -f4 | \
     sort -V || {
@@ -246,13 +191,14 @@ get_available_versions() {
 }
 
 get_current_version() {
-    if command -v mufiz >/dev/null 2>&1; then
-        local version
-        version=$(mufiz --version 2>/dev/null | cut -d' ' -f2) || echo "unknown"
-        echo "$version"
-    else
-        echo "not_installed"
+    if [ ! -x "$BIN_DIR/mufiz" ]; then
+        printf '%s\n' not_installed
+        return
     fi
+    local version
+    version=$("$BIN_DIR/mufiz" --version 2>&1 |
+        sed -n 's/^MufiZ v\([^ ]*\).*$/\1/p' | head -n 1)
+    printf '%s\n' "${version:-unknown}"
 }
 
 get_target() {
@@ -262,7 +208,12 @@ get_target() {
     fi
 
     case $(uname -sm) in
-        "Darwin x86_64") echo "x86_64-macos" ;;
+        "Darwin x86_64")
+            if [ "$(sysctl -in sysctl.proc_translated 2>/dev/null || :)" = "1" ]; then
+                echo "aarch64-macos"
+            else
+                echo "x86_64-macos"
+            fi ;;
         "Darwin arm64") echo "aarch64-macos" ;;
         "Linux aarch64")
             if grep -q "ID=alpine" "/etc/os-release" 2>/dev/null; then
@@ -330,93 +281,74 @@ download_with_retry() {
     return 1
 }
 
-install_mufiz() {
-    local version="$1"
-    local target
-    local bin_dir="/usr/local/bin"
-    local temp_exe="$TEMP_DIR/mufiz"
-    local temp_zip="$TEMP_DIR/mufiz.zip"
+stage_manager() {
+    local destination="$1"
+    case "${0##*/}" in
+        sh|-sh|bash|-bash|dash|-dash|zsh|-zsh|ksh|-ksh|ash|-ash)
+            # A shell reading stdin has no installer file to copy.
+            curl --fail --location --silent --show-error --max-time 30 \
+                --output "$destination" "$INSTALLER_URL" || return 1
+            ;;
+        *)
+            if [ ! -f "$0" ] || ! cp "$0" "$destination"; then
+                print_error "Could not copy the installer from $0."
+                return 1
+            fi
+            ;;
+    esac
+    [ -s "$destination" ] && grep -q '^#!.*sh' "$destination" &&
+        sh -n "$destination" && chmod 755 "$destination"
+}
 
+install_mufiz() {
+    local version="$1" target uri temp_zip="$TEMP_DIR/mufiz.zip" binary
     target=$(get_target)
-    local uri="https://github.com/Mufi-Lang/MufiZ/releases/download/v${version}/mufiz_${version}_${target}.zip"
+    uri="https://github.com/Mufi-Lang/MufiZ/releases/download/v${version}/mufiz_${version}_${target}.zip"
 
     print_step "Downloading MufiZ v${version} for ${target}"
-    download_with_retry "$uri" "$temp_zip" || exit 1
-
-    print_step "Extracting MufiZ"
-    if ! unzip -j "$temp_zip" -d "$TEMP_DIR" >/dev/null 2>&1; then
-        print_error "Failed to extract MufiZ"
-        exit 1
+    download_with_retry "$uri" "$temp_zip" || return 1
+    local binary_name=mufiz
+    if [ "$target" = "x86_64-windows" ]; then binary_name=mufiz.exe; fi
+    binary="$TEMP_DIR/$binary_name"
+    if ! unzip -p "$temp_zip" "$binary_name" > "$binary"; then
+        print_error "Failed to extract $binary_name from the release archive."
+        return 1
+    fi
+    if [ ! -s "$binary" ] || ! chmod 755 "$binary" ||
+       ! "$binary" --version >/dev/null 2>&1; then
+        print_error "The MufiZ binary for $target is missing or cannot run on this system."
+        return 1
     fi
 
-    # Find the extracted binary (might have different name patterns)
-    local extracted_binary=""
-    for binary in "$TEMP_DIR/mufiz" "$TEMP_DIR"/mufiz*; do
-        if [ -f "$binary" ] && [ -x "$binary" ]; then
-            extracted_binary="$binary"
-            break
-        fi
-    done
-
-    if [ -z "$extracted_binary" ]; then
-        print_error "Could not find MufiZ binary in extracted files"
-        exit 1
+    mkdir -p "$BIN_DIR" || return 1
+    STAGE_DIR=$(mktemp -d "$BIN_DIR/.mufiz-install.XXXXXX") || return 1
+    cp "$binary" "$STAGE_DIR/mufiz" || return 1
+    if ! stage_manager "$STAGE_DIR/mufizup"; then
+        print_error "Could not prepare the mufizup manager. Try downloading the installer to a file first."
+        return 1
+    fi
+    if ! create_backup; then
+        print_error "Could not back up the existing installation."
+        return 1
     fi
 
-    # Test the binary
-    print_step "Validating MufiZ binary"
-    if ! "$extracted_binary" --version >/dev/null 2>&1; then
-        print_error "Downloaded MufiZ binary is not functional"
-        exit 1
+    print_step "Installing MufiZ and mufizup to $BIN_DIR"
+    INSTALL_IN_PROGRESS=1
+    if ! mv -f "$STAGE_DIR/mufiz" "$BIN_DIR/mufiz" ||
+       ! mv -f "$STAGE_DIR/mufizup" "$BIN_DIR/mufizup"; then
+        print_error "Could not complete installation."
+        return 1
     fi
-
-    # Atomic installation using mv
-    print_step "Installing MufiZ to $bin_dir"
-    if ! mv "$extracted_binary" "$bin_dir/mufiz"; then
-        print_error "Failed to install MufiZ binary"
-        exit 1
-    fi
-
-    chmod +x "$bin_dir/mufiz" || {
-        print_error "Failed to set executable permissions"
-        exit 1
-    }
-
-    print_step "Installing mufizup manager"
-    local script_path="$0"
-    local target_path="$bin_dir/mufizup"
-
-    # Get absolute path - works on both macOS and Linux
-    if command -v realpath >/dev/null 2>&1; then
-        script_path=$(realpath "$0")
-    elif [ -x "$0" ]; then
-        # If $0 is executable, get its directory and name
-        script_dir=$(cd "$(dirname "$0")" && pwd)
-        script_name=$(basename "$0")
-        script_path="$script_dir/$script_name"
-    fi
-
-    # Check if source and destination are the same file
-    if [ "$script_path" = "$target_path" ]; then
-        print_success "mufizup manager already installed"
-    else
-        if ! cp "$script_path" "$target_path"; then
-            print_error "Failed to install mufizup manager"
-            # Don't exit here as main binary is installed
-            print_warning "MufiZ installed but mufizup manager installation failed"
-            return 0
-        fi
-        chmod +x "$target_path" || {
-            print_warning "Failed to set executable permissions for mufizup"
-        }
-        print_success "mufizup manager installed"
-    fi
-
-    print_success "MufiZ v${version} installation completed"
+    INSTALL_IN_PROGRESS=0
+    print_success "MufiZ v${version} and mufizup installed."
+    case ":$PATH:" in
+        *":$BIN_DIR:"*) ;;
+        *) print_warning "Add $BIN_DIR to your shell PATH to run mufiz and mufizup." ;;
+    esac
 }
 
 remove_mufiz() {
-    local bin_dir="/usr/local/bin"
+    local bin_dir="$BIN_DIR"
     local removed_something=0
 
     if [ -f "$bin_dir/mufiz" ]; then
@@ -451,24 +383,9 @@ cmd_install() {
     check_process_running
     create_temp_dir
 
-    local current_version
-    current_version=$(get_current_version)
-    if [ "$current_version" != "not_installed" ]; then
-        create_backup
-    fi
-
     local latest_version
     latest_version=$(get_latest_version)
-
-    if install_mufiz "${latest_version#v}"; then
-        remove_backup
-        print_success "Installation completed successfully"
-    else
-        if [ "$current_version" != "not_installed" ]; then
-            restore_backup
-        fi
-        exit 1
-    fi
+    install_mufiz "${latest_version#v}"
 }
 
 cmd_install_version() {
@@ -503,23 +420,11 @@ cmd_install_version() {
 
     local current_version
     current_version=$(get_current_version)
-    if [ "$current_version" != "not_installed" ]; then
-        if [ "v$current_version" = "v$normalized_version" ]; then
-            print_success "MufiZ v$normalized_version is already installed"
-            exit 0
-        fi
-        create_backup
+    if [ "$current_version" = "$normalized_version" ] && [ -x "$BIN_DIR/mufizup" ]; then
+        print_success "MufiZ v$normalized_version and mufizup are already installed."
+        return
     fi
-
-    if install_mufiz "$normalized_version"; then
-        remove_backup
-        print_success "MufiZ v$normalized_version installed successfully"
-    else
-        if [ "$current_version" != "not_installed" ]; then
-            restore_backup
-        fi
-        exit 1
-    fi
+    install_mufiz "$normalized_version"
 }
 
 cmd_list_versions() {
@@ -569,21 +474,13 @@ cmd_update() {
     local latest_version
     latest_version=$(get_latest_version)
 
-    if [ "v$current_version" = "$latest_version" ]; then
+    if [ "v$current_version" = "$latest_version" ] && [ -x "$BIN_DIR/mufizup" ]; then
         print_success "MufiZ is already up to date (v${current_version})"
         exit 0
     fi
 
     print_step "Updating from v${current_version} to ${latest_version}"
-    create_backup
-
-    if install_mufiz "${latest_version#v}"; then
-        remove_backup
-        print_success "Update completed successfully"
-    else
-        restore_backup
-        exit 1
-    fi
+    install_mufiz "${latest_version#v}"
 }
 
 cmd_remove() {
@@ -592,16 +489,15 @@ cmd_remove() {
     remove_mufiz
 }
 
-# Cleanup function for normal exit
 normal_cleanup() {
-    if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
-        rm -rf "$TEMP_DIR"
-    fi
-
-    if [ "$INTERRUPTED" -eq 0 ]; then
-        remove_backup
-    fi
+    if [ -n "$TEMP_DIR" ]; then rm -rf "$TEMP_DIR"; fi
+    if [ "$INSTALL_IN_PROGRESS" -eq 1 ] && ! restore_backup; then return; fi
+    if [ -n "$STAGE_DIR" ]; then rm -rf "$STAGE_DIR"; fi
 }
+
+trap normal_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 main() {
     print_banner
@@ -611,11 +507,11 @@ main() {
         "update") check_root; cmd_update ;;
         "remove") check_root; cmd_remove ;;
         "install-version") check_root; cmd_install_version "$2" ;;
-        "list-versions") cmd_list_versions ;;
+        "list-versions") check_dependencies; cmd_list_versions ;;
+        -h|--help|help) print_usage ;;
         *) print_usage; exit 1 ;;
     esac
 
-    normal_cleanup
 }
 
 main "$@"

@@ -2,9 +2,9 @@
 
 # Site settings
 title: "MufiZ - The Official Installer"
-description: "The official installer for the MufiZ programming language. Install MufiZ quickly and easily with a single command."
+description: "Install MufiZ and the mufizup version manager on macOS and Linux."
 baseurl: ""
-url: "https://mufi-lang.github.io"
+url: "https://install.mufi-lang.org"
 
 # Repository info
 repository: "Mufi-Lang/installer"

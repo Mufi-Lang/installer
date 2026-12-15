@@ -1,133 +1,113 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MufiZ - The Official Installer</title>
-    <meta name="description" content="The official installer for the MufiZ programming language. Install MufiZ quickly and easily with a single command.">
-    <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install MufiZ and the mufizup version manager on macOS and Linux.">
+  <link rel="canonical" href="https://install.mufi-lang.org/">
+  <link rel="icon" href="assets/branding/icon-light.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/branding/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="style.css">
+  <script src="theme.js"></script>
+  <script src="script.js" defer></script>
+  <title>Install MufiZ | Mufi-lang</title>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="logo">
-                <h1>MufiZ</h1>
-                <span class="tagline">The Official Installer</span>
-            </div>
-        </header>
-
-        <main>
-            <section class="hero">
-                <h2>Install MufiZ Programming Language</h2>
-                <p class="subtitle">Get started with MufiZ in seconds. Install, update, and manage your MufiZ installation with ease.</p>
-
-                <div class="install-section">
-                    <div class="install-command">
-                        <div class="command-header">
-                            <span class="platform-indicator">Unix/Linux/macOS</span>
-                            <button class="copy-btn" onclick="copyCommand()" title="Copy to clipboard">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                                    <path d="m5 15-4-4v10h10l-4-4-2-2z"></path>
-                                </svg>
-                                Copy
-                            </button>
-                        </div>
-                        <code id="install-command">curl -fsSL https://install.mufi-lang.org/installer.sh | sudo sh -s install</code>
-                    </div>
-
-                    <div class="install-note">
-                        <p><strong>Note:</strong> This will install both MufiZ and mufizup (the MufiZ installer and version manager).</p>
-                    </div>
-                </div>
-
-                <div class="features">
-                    <div class="feature">
-                        <h3>🚀 Quick Installation</h3>
-                        <p>Install MufiZ with a single command</p>
-                    </div>
-                    <div class="feature">
-                        <h3>🔄 Easy Updates</h3>
-                        <p>Keep your MufiZ installation up to date</p>
-                    </div>
-                    <div class="feature">
-                        <h3>🗑️ Clean Removal</h3>
-                        <p>Uninstall completely when needed</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="usage">
-                <h2>Usage</h2>
-                <div class="usage-grid">
-                    <div class="usage-item">
-                        <h4>Install MufiZ</h4>
-                        <code>sudo mufizup install</code>
-                        <p>Install the latest version of MufiZ</p>
-                    </div>
-                    <div class="usage-item">
-                        <h4>Update MufiZ</h4>
-                        <code>sudo mufizup update</code>
-                        <p>Update to the latest version</p>
-                    </div>
-                    <div class="usage-item">
-                        <h4>Remove MufiZ</h4>
-                        <code>sudo mufizup remove</code>
-                        <p>Completely uninstall MufiZ and mufizup</p>
-                    </div>
-                    <div class="usage-item">
-                        <h4>Install Specific Version</h4>
-                        <code>sudo mufizup install-version 1.0.0</code>
-                        <p>Install a specific version of MufiZ</p>
-                    </div>
-                    <div class="usage-item">
-                        <h4>List Available Versions</h4>
-                        <code>sudo mufizup list-versions</code>
-                        <p>Show all available MufiZ versions</p>
-                    </div>
-                    <div class="usage-item">
-                        <h4>Show Help</h4>
-                        <code>mufizup --help</code>
-                        <p>Display usage information</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="download-section">
-                <h2>Alternative Installation</h2>
-                <p>If you prefer to download the installer script manually:</p>
-                <div class="download-options">
-                    <a href="installer.sh" class="download-btn" download>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="7,10 12,15 17,10"></polyline>
-                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
-                        Download installer.sh
-                    </a>
-                    <a href="https://github.com/Mufi-Lang/installer" class="github-btn">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
-                        </svg>
-                        View on GitHub
-                    </a>
-                </div>
-            </section>
-        </main>
-
-        <footer>
-            <p>&copy; 2024 MoKa Reads. All rights reserved. GPL v2.0 license.</p>
-            <p>MufiZ Programming Language - Official Installer</p>
-        </footer>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="https://mufi-lang.org/"><img id="site-logo" src="assets/branding/logo-light.svg" data-dark-src="assets/branding/logo-dark.svg" alt="Mufi-lang home" width="150" height="42"></a>
+      <nav aria-label="Main navigation">
+        <a href="#install" aria-current="location">Install</a>
+        <a href="https://docs.mufi-lang.org/">Docs</a>
+        <a href="https://github.com/Mufi-Lang/installer">GitHub</a>
+      </nav>
+      <label class="theme-control" hidden>
+        <span>Theme</span>
+        <select id="site-theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
     </div>
+  </header>
 
-    <div class="toast" id="toast">
-        <span>Command copied to clipboard!</span>
+  <main id="main">
+    <section class="hero wrap" id="install" aria-labelledby="install-title">
+      <div>
+        <h1 id="install-title">Install MufiZ</h1>
+        <p class="intro">Get the MufiZ compiler and the <code>mufizup</code> version manager on macOS or Linux.</p>
+        <div class="actions">
+          <a class="button primary" href="installer.sh" download>Download installer.sh</a>
+          <a class="button secondary" href="https://github.com/Mufi-Lang/MufiZ/releases">View releases</a>
+        </div>
+      </div>
+      <div class="terminal">
+        <div class="terminal-header">
+          <span>macOS and Linux</span>
+          <button class="copy" type="button" data-copy="install-command" hidden>Copy</button>
+        </div>
+        <pre><code id="install-command">curl -fsSL https://install.mufi-lang.org/installer.sh \
+  -o mufiz-installer.sh &amp;&amp; \
+sudo sh ./mufiz-installer.sh install</code></pre>
+        <div class="terminal-check">
+          <p>Check the installation</p>
+          <pre><code>mufiz --version
+mufizup --help</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="shelf" aria-labelledby="manager-title">
+      <div class="wrap section-grid">
+        <div>
+          <h2 id="manager-title">Manage MufiZ</h2>
+          <p>The shell installer puts both commands in <code>/usr/local/bin</code>. Run the installer again if <code>mufizup</code> is missing.</p>
+        </div>
+        <dl class="commands">
+          <div><dt>Update MufiZ</dt><dd><code>sudo mufizup update</code></dd></div>
+          <div><dt>List available versions</dt><dd><code>mufizup list-versions</code></dd></div>
+          <div><dt>Install a specific version</dt><dd><code>sudo mufizup install-version 0.11.0</code></dd></div>
+          <div><dt>Uninstall MufiZ and mufizup</dt><dd><code>sudo mufizup remove</code></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap section-grid" aria-labelledby="alternatives-title">
+      <div>
+        <h2 id="alternatives-title">Other ways to install</h2>
+        <p>Use your package manager to install and update MufiZ directly.</p>
+      </div>
+      <div class="install-options">
+        <details>
+          <summary>Homebrew <span>macOS and Linux</span></summary>
+          <pre><code>brew tap Mustafif/homebrew-mufi
+brew install mufiz
+brew upgrade mufiz</code></pre>
+        </details>
+        <details>
+          <summary>Scoop <span>Windows</span></summary>
+          <pre><code>scoop bucket add mufi-bucket https://github.com/Mustafif/mufi-bucket
+scoop install mufiz
+scoop update mufiz</code></pre>
+        </details>
+        <details>
+          <summary>Install from a downloaded script</summary>
+          <p>Download the script above, then run this command from the directory containing <code>installer.sh</code>.</p>
+          <pre><code>sudo sh ./installer.sh install</code></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>MufiZ Installer</span>
+      <a href="https://docs.mufi-lang.org/MUFI-GUIDE-001.html">Language guide</a>
+      <a href="https://github.com/Mufi-Lang/Branding">Mufi-lang branding</a>
     </div>
-
-    <script src="script.js"></script>
+  </footer>
+  <div id="copy-status" class="copy-status" role="status"></div>
 </body>
 </html>

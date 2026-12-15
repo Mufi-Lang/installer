@@ -1,108 +1,50 @@
-# The Official MufiZ Installer
+# MufiZ installer
 
-The official installer for the MufiZ programming language.
+Install MufiZ and the `mufizup` version manager on macOS and Linux. The
+[installer website](https://install.mufi-lang.org/) has the same commands
+and a downloadable copy of the script.
 
-## 🌐 Website
+## Install
 
-Visit our installation website for an easy, interactive experience:
-
-**[https://install.mufi-lang.org](https://install.mufi-lang.org)**
-
-The website provides:
-- One-click command copying
-- Interactive installation guide
-- Multiple installation options
-- Cross-platform support information
-
-## Installation
-
-### Quick Install
-
-To install MufiZ on Unix systems, run the following command:
-
-```bash
-# Install MufiZ and mufizup
-curl -fsSL https://install.mufi-lang.org/installer.sh | sudo sh -s install
+```sh
+curl -fsSL https://install.mufi-lang.org/installer.sh \
+  -o mufiz-installer.sh &&
+sudo sh ./mufiz-installer.sh install
 ```
 
-### Alternative Methods
+Both commands are installed in `/usr/local/bin`. Check the installation with:
 
-You can also use the raw GitHub URL:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Mufi-Lang/installer/main/installer.sh | sudo sh -s install
+```sh
+mufiz --version
+mufizup --help
 ```
 
-### After Installation
+If your shell cannot find the commands, try `/usr/local/bin/mufiz --version`
+and `/usr/local/bin/mufizup --help`. If those work, add `/usr/local/bin` to
+your shell's `PATH`. If `mufizup` is missing, rerun the install command.
 
-After installation, you can use mufizup directly:
+You can also [download the script from GitHub](https://raw.githubusercontent.com/Mufi-Lang/installer/main/installer.sh)
+and run `sudo sh ./installer.sh install` from the download directory.
 
-```bash
-sudo mufizup update           # Update MufiZ to latest version
-sudo mufizup remove           # Remove MufiZ and mufizup
-sudo mufizup install-version  # Install specific version
-sudo mufizup list-versions    # List available versions
-```
+## Use mufizup
 
-## Features
+| Command | What it does |
+| --- | --- |
+| `sudo mufizup install` | Installs the latest stable release and the version manager. |
+| `sudo mufizup update` | Updates an existing script installation. |
+| `mufizup list-versions` | Lists published version tags. |
+| `sudo mufizup install-version 0.11.0` | Installs a specific release. |
+| `sudo mufizup remove` | Removes both installed commands. |
+| `mufizup --help` | Shows command usage. |
 
-- **Easy Installation**: One-command install process
-- **Version Management**: Install, update, and switch between versions
-- **Clean Removal**: Complete uninstallation when needed
-- **Cross-Platform**: Supports Unix, Linux, and macOS
-- **Safe**: Backup and restore functionality
+If you installed with Homebrew, use `brew upgrade mufiz`. On Windows,
+use the [Mufi Scoop bucket](https://github.com/Mustafif/mufi-bucket)
+and update with `scoop update mufiz`.
 
-## Usage
-
-The installer provides several commands:
-
-- `install` - Install latest MufiZ and MufiZUp
-- `update` - Update to latest version  
-- `remove` - Uninstall MufiZ completely
-- `install-version VER` - Install specific version
-- `list-versions` - Show available versions
-
-Example:
-```bash
-sudo mufizup install-version 0.10.0
-```
-
-## GitHub Pages Website
-
-This repository includes a modern, responsive website hosted on GitHub Pages. The website is built with:
-
-- **Static HTML/CSS/JS**: No build process required
-- **Responsive Design**: Works on all device sizes
-- **Copy-to-Clipboard**: Easy command copying
-- **SEO Optimized**: Proper meta tags and structure
-- **Fast Loading**: Optimized assets and minimal dependencies
-
-### Website Development
-
-The website source is in the `docs/` directory:
-
-```
-docs/
-├── index.html     # Main page
-├── style.css      # Styles  
-├── script.js      # JavaScript
-├── installer.sh   # Installer script
-└── ...           # Config and other files
-```
-
-To develop locally:
-1. Navigate to `docs/` directory
-2. Serve with any static server: `python -m http.server 8000`
-3. Open `http://localhost:8000`
-
-## Contributing
-
-1. Fork this repository
-2. Create a feature branch
-3. Make your changes
-4. Test the installer script
-5. Submit a pull request
+See the [website maintenance notes](docs/README.md) to preview the site and
+update its copy of the installer.
 
 ## License
 
-GPL v2.0 - Copyright 2024 MoKa Reads. All rights reserved.
+The installer is GPL v2.0, copyright 2024 MoKa Reads. Mufi-lang branding
+artwork is distributed under [CC BY-SA 4.0](docs/assets/branding/LICENSE).

@@ -1,253 +1,40 @@
-# MufiZ Installer Website
+# MufiZ installer website
 
-This is the source code for the official MufiZ installer website, hosted on GitHub Pages. The website provides an easy way for users to install the MufiZ programming language with a single command, similar to how rustup.rs works.
+This directory serves [install.mufi-lang.org](https://install.mufi-lang.org/).
+The main page covers installation, verification, updates, and removal.
+The theme selector offers System, Light, and Dark.
+The 404 page uses the same theme and navigation.
 
-## 🌐 Live Site
+## Preview locally
 
-Visit the live website at: [https://mufi-lang.github.io/installer/](https://mufi-lang.github.io/installer/)
+Run from the repository root:
 
-## 📁 Project Structure
-
-```
-docs/
-├── index.html          # Main landing page
-├── style.css           # Stylesheet with responsive design
-├── script.js           # JavaScript for interactivity
-├── installer.sh        # The actual installer script
-├── 404.html           # Custom 404 error page
-├── robots.txt         # SEO configuration
-├── _config.yml        # GitHub Pages configuration
-└── README.md          # This file
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-## 🚀 Features
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Check the light and
+dark themes, the copy button, and the installer download. The 404 template can
+be previewed at `/404.html`.
 
-### User Experience
-- **One-click installation**: Copy the install command with a single click
-- **Responsive design**: Works on desktop, tablet, and mobile devices
-- **Platform detection**: Automatically detects user's operating system
-- **Interactive elements**: Hover effects, animations, and visual feedback
-- **Accessibility**: Proper focus states and keyboard navigation
+## Update the installer
 
-### Technical Features
-- **Static site**: No server-side processing required
-- **Fast loading**: Optimized CSS and JavaScript
-- **SEO optimized**: Meta tags, structured data, and sitemap
-- **Progressive enhancement**: Works without JavaScript
-- **GitHub Pages ready**: Automated deployment via GitHub Actions
+Edit the root `installer.sh` first. Sync the web copy and check both scripts:
 
-### Installation Options
-- **Quick install**: One-line curl command
-- **Manual download**: Direct download of installer script
-- **Multiple commands**: Install, update, remove, version management
-
-## 🛠️ Development
-
-### Local Development
-
-1. Clone the repository
-2. Navigate to the `docs` directory
-3. Serve locally using any static server:
-
-```bash
-# Using Python
-python -m http.server 8000
-
-# Using Node.js serve
-npx serve .
-
-# Using PHP
-php -S localhost:8000
+```sh
+cp installer.sh docs/installer.sh
+sh -n installer.sh
+sh -n docs/installer.sh
+cmp installer.sh docs/installer.sh
 ```
 
-4. Open `http://localhost:8000` in your browser
+Keep the commands in `index.html` and the root README in sync with the
+installer's help text. GitHub Pages serves the `docs/` directory, with the
+custom domain recorded in `docs/CNAME`.
 
-### Making Changes
+## Branding
 
-1. **HTML**: Edit `index.html` for content changes
-2. **Styling**: Modify `style.css` for design updates
-3. **Functionality**: Update `script.js` for interactive features
-4. **Installer**: Update `installer.sh` (automatically synced from root)
-
-### CSS Architecture
-
-The CSS uses modern features and follows these principles:
-- **CSS Custom Properties**: For theming and consistency
-- **Mobile-first**: Responsive design starting from mobile
-- **Flexbox & Grid**: Modern layout techniques
-- **Smooth animations**: CSS transitions and transforms
-- **Dark mode ready**: Variables set up for future dark theme
-
-### JavaScript Features
-
-- **Vanilla JavaScript**: No frameworks or dependencies
-- **Copy to clipboard**: Modern Clipboard API with fallback
-- **Platform detection**: Automatic OS detection
-- **Intersection Observer**: Smooth scroll animations
-- **Error handling**: Graceful degradation for older browsers
-
-## 🚀 Deployment
-
-The site is automatically deployed to GitHub Pages using GitHub Actions when changes are pushed to the main branch.
-
-### Deployment Process
-
-1. **Build**: Minifies CSS, JavaScript, and HTML
-2. **Test**: Validates HTML and checks installer script
-3. **Security**: Scans for potential security issues
-4. **Deploy**: Uploads to GitHub Pages
-
-### Manual Deployment
-
-If you need to deploy manually:
-
-1. Ensure all files are in the `docs` directory
-2. Enable GitHub Pages in repository settings
-3. Set source to "Deploy from a branch" and select `main` branch, `/docs` folder
-
-## 🔧 Configuration
-
-### GitHub Pages Settings
-
-The site uses these GitHub Pages configurations:
-- **Source**: Deploy from `docs` folder
-- **Custom domain**: Optional (configure in `_config.yml`)
-- **HTTPS**: Enforced by default
-- **Jekyll**: Disabled (we use plain HTML)
-
-### SEO Configuration
-
-- **Meta tags**: Title, description, keywords
-- **Open Graph**: Social media sharing
-- **Structured data**: Schema.org markup
-- **Sitemap**: Auto-generated by Jekyll
-- **Robots.txt**: Search engine instructions
-
-## 📊 Analytics
-
-To add analytics:
-
-1. Add your tracking code to `index.html`
-2. Update privacy policy if needed
-3. Consider GDPR compliance for EU users
-
-Example Google Analytics 4 setup:
-
-```html
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'GA_MEASUREMENT_ID');
-</script>
-```
-
-## 🎨 Customization
-
-### Colors and Theming
-
-Colors are defined as CSS custom properties in `:root`:
-
-```css
-:root {
-    --primary-color: #2563eb;
-    --secondary-color: #64748b;
-    --accent-color: #0f172a;
-    /* ... more colors */
-}
-```
-
-### Adding New Sections
-
-1. Add HTML structure to `index.html`
-2. Add corresponding styles to `style.css`
-3. Add any interactive behavior to `script.js`
-
-### Responsive Breakpoints
-
-- **Mobile**: < 768px
-- **Tablet**: 768px - 1024px  
-- **Desktop**: > 1024px
-
-## 🔒 Security
-
-### Content Security Policy
-
-Consider adding CSP headers for enhanced security:
-
-```html
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' fonts.googleapis.com; font-src fonts.gstatic.com">
-```
-
-### Script Integrity
-
-The installer script is served directly from GitHub Pages. Users should always verify the script before execution.
-
-## 🧪 Testing
-
-### Manual Testing Checklist
-
-- [ ] Install command copies correctly
-- [ ] All buttons and links work
-- [ ] Responsive design on different screen sizes
-- [ ] Accessibility with keyboard navigation
-- [ ] Fast loading times
-- [ ] Cross-browser compatibility
-
-### Automated Testing
-
-The GitHub Actions workflow includes:
-- HTML validation
-- Link checking
-- Shell script syntax checking
-- Security scanning
-
-## 📝 Content Updates
-
-### Updating Installation Instructions
-
-1. Edit the command in `index.html`
-2. Update any version numbers
-3. Test the new command
-
-### Adding New Features
-
-1. Document the feature in usage section
-2. Add corresponding command examples
-3. Update help text if needed
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test locally
-5. Submit a pull request
-
-### Code Style
-
-- **HTML**: Semantic markup, proper indentation
-- **CSS**: BEM methodology preferred, consistent naming
-- **JavaScript**: ES6+, async/await for promises
-- **Comments**: Document complex logic
-
-## 📚 Resources
-
-### Similar Projects
-- [rustup.rs](https://rustup.rs/) - Inspiration for design
-- [nodejs.org](https://nodejs.org/) - Installation page examples
-- [python.org](https://www.python.org/) - Documentation structure
-
-### Tools Used
-- [Inter Font](https://fonts.google.com/specimen/Inter) - Typography
-- [Heroicons](https://heroicons.com/) - SVG icons
-- [Can I Use](https://caniuse.com/) - Browser compatibility
-- [WebPageTest](https://www.webpagetest.org/) - Performance testing
-
-## 📄 License
-
-This website is part of the MufiZ installer project and is licensed under GPL v2.0.
-
-Copyright 2024 MoKa Reads. All rights reserved.
+The site uses the palette from the Mufi-lang homepage.
+The logo and icon variants are unmodified assets from the
+[Mufi-lang Branding repository](https://github.com/Mufi-Lang/Branding).
+Artwork is licensed under [CC BY-SA 4.0](assets/branding/LICENSE).
