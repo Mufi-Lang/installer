@@ -16,42 +16,156 @@ function Set-MufiPath([bool]$Present) {
     [Environment]::SetEnvironmentVariable('Path', ($entries -join ';'), 'User')
 }
 
-function Install-MufiRelease($Release) {
+function Test-MufiWasm([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $header = [byte[]]::new(8)
+        if ($stream.Read($header, 0, 8) -ne 8) { return $false }
+        return [BitConverter]::ToString($header) -ceq '00-61-73-6D-01-00-00-00'
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+function Cache-MufiWasm([string]$Version, $Release) {
+    $temporary = $null
+    try {
+        $directory = Join-Path $MufiHome "compilers\$version"
+        $destination = Join-Path $directory 'mufiz.wasm'
+        if (Test-MufiWasm $destination) { return }
+        if (!$Release) { $Release = Get-MufiRelease $Version }
+        $asset = $Release.assets | Where-Object { $_.name -ceq 'mufiz.wasm' } | Select-Object -First 1
+        if (!$asset) { throw 'This release has no mufiz.wasm asset.' }
+
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+        $temporary = Join-Path $directory ('.mufiz.wasm.' + [guid]::NewGuid())
+        Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $temporary -TimeoutSec 60
+        if (!(Test-MufiWasm $temporary)) { throw 'Downloaded compiler is not a valid WASM binary.' }
+        if (Test-Path -LiteralPath $destination -PathType Leaf) {
+            [IO.File]::Replace($temporary, $destination, $null)
+        } else {
+            [IO.File]::Move($temporary, $destination)
+        }
+        Write-Host "Cached MufiZ $version WASM in $directory."
+    } catch {
+        Write-Warning "Could not cache MufiZ $version WASM. $($_.Exception.Message)"
+    } finally {
+        if ($temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Get-MufiRelease([string]$Version) {
+    Invoke-RestMethod "https://api.github.com/repos/Mufi-Lang/MufiZ/releases/tags/v$Version"
+}
+
+function Get-CurrentVersion {
+    foreach ($path in @($DefaultFile, (Join-Path $BinDir 'version.txt'))) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            $value = ([string](Get-Content -LiteralPath $path -Raw)).Trim()
+            if ($value -cmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$') { return $value }
+        }
+    }
+}
+
+function Get-ReleaseVersion($Release) {
     if ($Release.tag_name -cnotmatch '^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
         throw 'GitHub did not return a recognized MufiZ release tag.'
     }
-    $version = $Matches[1]
-    switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
-        'X64' { $target = 'x86_64-windows' }
-        'Arm64' { $target = 'aarch64-windows' }
-        default { throw 'The installer supports 64-bit Intel and ARM Windows.' }
-    }
-    $assetName = "mufiz_${version}_${target}.zip"
-    $asset = $Release.assets | Where-Object { $_.name -ceq $assetName } | Select-Object -First 1
-    if (!$asset) { throw "Release $($Release.tag_name) has no $assetName asset." }
+    return $Matches[1]
+}
 
+function Save-Default([string]$Version) {
+    $temporary = Join-Path $MufiHome ('.default-' + [guid]::NewGuid())
+    try {
+        Set-Content -LiteralPath $temporary -Value $Version -Encoding ascii
+        if (Test-Path -LiteralPath $DefaultFile -PathType Leaf) {
+            [IO.File]::Replace($temporary, $DefaultFile, $null)
+        } else {
+            [IO.File]::Move($temporary, $DefaultFile)
+        }
+    } finally {
+        Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Install-MufiRelease([string]$Version, $Release) {
     $stage = Join-Path $InstallRoot ('.install-' + [guid]::NewGuid())
     $backup = "$stage-backup"
     $payload = Join-Path $stage 'bin'
-    $archive = Join-Path $stage 'mufiz.zip'
+    $toolchain = Join-Path $MufiHome "toolchains\$Version"
+    $installedBinary = Join-Path $toolchain 'mufiz.exe'
     New-Item -ItemType Directory -Path $payload -Force | Out-Null
     try {
-        Write-Host "Downloading MufiZ $version for $target"
-        Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
-        Expand-Archive -LiteralPath $archive -DestinationPath $payload
+        if (Test-Path -LiteralPath $installedBinary -PathType Leaf) {
+            Write-Host "Reusing cached MufiZ $Version"
+        } else {
+            $legacyBinary = Join-Path $BinDir 'mufiz.exe'
+            $legacyVersion = Join-Path $BinDir 'version.txt'
+            if ((Test-Path -LiteralPath $legacyBinary -PathType Leaf) -and
+                (Test-Path -LiteralPath $legacyVersion -PathType Leaf) -and
+                (Get-Content -LiteralPath $legacyVersion -Raw).Trim() -ceq $Version) {
+                $binary = $legacyBinary
+                Write-Host "Migrating installed MufiZ $Version into the toolchain store"
+            } else {
+                if (!$Release) { $Release = Get-MufiRelease $Version }
+                switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+                    'X64' { $target = 'x86_64-windows' }
+                    'Arm64' { $target = 'aarch64-windows' }
+                    default { throw 'The installer supports 64-bit Intel and ARM Windows.' }
+                }
+                $assetName = "mufiz_${Version}_${target}.zip"
+                $asset = $Release.assets | Where-Object { $_.name -ceq $assetName } | Select-Object -First 1
+                if (!$asset) { throw "Release v$Version has no $assetName asset." }
 
-        $binary = Join-Path $payload 'mufiz.exe'
-        if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The archive is missing mufiz.exe.' }
-        # MufiZ writes its version to stderr.
-        $process = Start-Process -FilePath $binary -ArgumentList '--version' -NoNewWindow -Wait -PassThru
-        if ($process.ExitCode -ne 0) { throw 'The downloaded MufiZ binary could not run.' }
+                $archive = Join-Path $stage 'mufiz.zip'
+                $unpacked = Join-Path $stage 'toolchain'
+                Write-Host "Downloading MufiZ $Version for $target"
+                Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
+                Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+                $binary = Join-Path $unpacked 'mufiz.exe'
+            }
+            if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'The archive is missing mufiz.exe.' }
+            $process = Start-Process -FilePath $binary -ArgumentList '--version' -NoNewWindow -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw 'The MufiZ binary could not run.' }
+
+            New-Item -ItemType Directory -Path $toolchain -Force | Out-Null
+            $temporaryBinary = Join-Path $toolchain ('.mufiz-' + [guid]::NewGuid() + '.exe')
+            try {
+                Copy-Item -LiteralPath $binary -Destination $temporaryBinary
+                [IO.File]::Move($temporaryBinary, $installedBinary)
+            } finally {
+                Remove-Item -LiteralPath $temporaryBinary -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        @'
+$profilePath = if ($env:HOME) { $env:HOME } else { $env:USERPROFILE }
+$directory = Join-Path $profilePath '.mufiz'
+$selection = Join-Path $directory 'default'
+if (Test-Path -LiteralPath $selection -PathType Leaf) {
+    $version = ([string](Get-Content -LiteralPath $selection -Raw)).Trim()
+    if ($version -cmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$') {
+        $compiler = Join-Path $directory "toolchains\$version\mufiz.exe"
+        if (Test-Path -LiteralPath $compiler -PathType Leaf) {
+            & $compiler @args
+            exit $LASTEXITCODE
+        }
+    }
+}
+[Console]::Error.WriteLine('No MufiZ toolchain selected. Rerun the installer or run mufizup install.')
+exit 1
+'@ | Set-Content -LiteralPath (Join-Path $payload 'mufiz.ps1') -Encoding ascii
+        @'
+@echo off
+powershell.exe -NoProfile -File "%~dp0mufiz.ps1" %*
+'@ | Set-Content -LiteralPath (Join-Path $payload 'mufiz.cmd') -Encoding ascii
 
         Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $payload 'mufizup.ps1')
         @'
 @echo off
 powershell.exe -NoProfile -File "%~dp0mufizup.ps1" %*
 '@ | Set-Content -LiteralPath (Join-Path $payload 'mufizup.cmd') -Encoding ascii
-        Set-Content -LiteralPath (Join-Path $payload 'version.txt') -Value $version -Encoding ascii
 
         if (Test-Path -LiteralPath $BinDir) { Move-Item -LiteralPath $BinDir -Destination $backup }
         $installed = $false
@@ -59,12 +173,14 @@ powershell.exe -NoProfile -File "%~dp0mufizup.ps1" %*
             Move-Item -LiteralPath $payload -Destination $BinDir
             $installed = $true
             Set-MufiPath $true
+            Save-Default $Version
         } catch {
             if ($installed) { Remove-Item -LiteralPath $BinDir -Recurse -Force }
             if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $BinDir }
             throw
         }
         if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+        Cache-MufiWasm $Version $Release
         Write-Host "Installed MufiZ $version and mufizup in $BinDir. Open a new terminal to use them."
     } finally {
         Remove-Item -LiteralPath $stage -Recurse -Force
@@ -83,26 +199,29 @@ if ($env:OS -ne 'Windows_NT') { throw 'Use installer.sh on macOS and Linux.' }
 
 $InstallRoot = Join-Path $env:LOCALAPPDATA 'MufiZ'
 $BinDir = Join-Path $InstallRoot 'bin'
-$VersionFile = Join-Path $BinDir 'version.txt'
+$profilePath = if ($env:HOME) { $env:HOME } else { $env:USERPROFILE }
+$MufiHome = Join-Path $profilePath '.mufiz'
+$DefaultFile = Join-Path $MufiHome 'default'
 
 switch ($args[0]) {
-    'install' { Install-MufiRelease (Get-StableRelease) }
+    'install' {
+        $version = Get-CurrentVersion
+        $release = $null
+        if (!$version) {
+            $release = Get-StableRelease
+            $version = Get-ReleaseVersion $release
+        }
+        Install-MufiRelease $version $release
+    }
     'update' {
         $release = Get-StableRelease
-        $manager = Join-Path $BinDir 'mufizup.cmd'
-        $binary = Join-Path $BinDir 'mufiz.exe'
-        if ((Test-Path -LiteralPath $VersionFile) -and
-            (Test-Path -LiteralPath $manager) -and (Test-Path -LiteralPath $binary) -and
-            ('v' + (Get-Content -LiteralPath $VersionFile -Raw).Trim()) -eq $release.tag_name) {
-            Write-Host "MufiZ is already up to date ($($release.tag_name))."
-        } else { Install-MufiRelease $release }
+        Install-MufiRelease (Get-ReleaseVersion $release) $release
     }
     'install-version' {
         if ($args.Count -lt 2 -or $args[1] -cnotmatch '^v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
             throw 'Provide a version such as 0.11.0 or v0.11.0.'
         }
-        $tag = 'v' + $Matches[1]
-        Install-MufiRelease (Invoke-RestMethod "https://api.github.com/repos/Mufi-Lang/MufiZ/releases/tags/$tag")
+        Install-MufiRelease $Matches[1] $null
     }
     'list-versions' {
         Invoke-RestMethod 'https://api.github.com/repos/Mufi-Lang/MufiZ/releases?per_page=100' |

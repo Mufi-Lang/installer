@@ -190,15 +190,86 @@ get_available_versions() {
     }
 }
 
-get_current_version() {
-    if [ ! -x "$BIN_DIR/mufiz" ]; then
-        printf '%s\n' not_installed
-        return
+run_as_owner() {
+    if [ -n "${SUDO_UID:-}" ]; then
+        case "$SUDO_UID" in *[!0-9]*) return 1 ;; esac
+        sudo -n -H -u "#$SUDO_UID" -- "$@"
+    else
+        "$@"
     fi
+}
+
+get_legacy_version() {
     local version
-    version=$("$BIN_DIR/mufiz" --version 2>&1 |
+    [ -x "$BIN_DIR/mufiz" ] && ! grep -aq '^# MufiZ toolchain launcher$' "$BIN_DIR/mufiz" || return 1
+    version=$(run_as_owner "$BIN_DIR/mufiz" --version 2>&1 |
         sed -n 's/^MufiZ v\([^ ]*\).*$/\1/p' | head -n 1)
-    printf '%s\n' "${version:-unknown}"
+    validate_version_format "$version"
+}
+
+get_current_version() {
+    local version
+    version=$(run_as_owner sh -c '
+        [ -n "${HOME:-}" ] && [ -r "$HOME/.mufiz/default" ] &&
+            cat "$HOME/.mufiz/default"
+    ') || version=""
+    if validate_version_format "$version" >/dev/null; then
+        printf '%s\n' "$version"
+    else
+        get_legacy_version || printf '%s\n' not_installed
+    fi
+}
+
+toolchain_is_installed() {
+    run_as_owner sh -c '
+        [ -n "${HOME:-}" ] || exit 1
+        binary="$HOME/.mufiz/toolchains/$1/mufiz"
+        [ -x "$binary" ] || exit 1
+        report=$("$binary" --version 2>&1) || exit 1
+        case "$report" in "MufiZ v$1 "*) exit 0 ;; *) exit 1 ;; esac
+    ' sh "$1"
+}
+
+store_toolchain() {
+    run_as_owner sh -c '
+        set -eu
+        : "${HOME:?No home directory for the toolchains}"
+        directory="$HOME/.mufiz/toolchains/$1"
+        mkdir -p "$directory"
+        temporary=$(mktemp "$directory/.mufiz.XXXXXX")
+        trap "rm -f \"\$temporary\"" EXIT
+        cat > "$temporary"
+        chmod 755 "$temporary"
+        "$temporary" --version >/dev/null 2>&1
+        mv -f "$temporary" "$directory/mufiz"
+    ' sh "$1" < "$2"
+}
+
+select_toolchain() {
+    run_as_owner sh -c '
+        set -eu
+        : "${HOME:?No home directory for the toolchains}"
+        temporary=$(mktemp "$HOME/.mufiz/.default.XXXXXX")
+        trap "rm -f \"\$temporary\"" EXIT
+        printf "%s\n" "$1" > "$temporary"
+        mv -f "$temporary" "$HOME/.mufiz/default"
+    ' sh "$1"
+}
+
+stage_launcher() {
+    cat > "$1" <<'LAUNCHER'
+#!/bin/sh
+# MufiZ toolchain launcher
+if [ -n "${HOME:-}" ] && [ -r "$HOME/.mufiz/default" ] &&
+    IFS= read -r version < "$HOME/.mufiz/default" &&
+    printf '%s\n' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$'; then
+    compiler="$HOME/.mufiz/toolchains/$version/mufiz"
+    if [ -x "$compiler" ]; then exec "$compiler" "$@"; fi
+fi
+printf '%s\n' "No MufiZ toolchain selected. Rerun the installer or run mufizup install." >&2
+exit 1
+LAUNCHER
+    chmod 755 "$1"
 }
 
 get_target() {
@@ -300,29 +371,69 @@ stage_manager() {
         sh -n "$destination" && chmod 755 "$destination"
 }
 
+cache_wasm_compiler() {
+    local version="$1"
+    if ! run_as_owner sh -s -- "$version" <<'CACHE_SCRIPT'
+set -eu
+version="$1"
+: "${HOME:?No home directory for the compiler cache}"
+umask 022
+cache_dir="$HOME/.mufiz/compilers/$version"
+destination="$cache_dir/mufiz.wasm"
+
+valid_wasm() {
+    [ -f "$1" ] &&
+        [ "$(od -An -tx1 -N8 "$1" | tr -d '[:space:]')" = "0061736d01000000" ]
+}
+
+if valid_wasm "$destination"; then exit 0; fi
+mkdir -p "$cache_dir"
+temporary=$(mktemp "$cache_dir/.mufiz.wasm.XXXXXX")
+trap 'rm -f "$temporary"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+url="https://github.com/Mufi-Lang/MufiZ/releases/download/v$version/mufiz.wasm"
+curl --fail --location --silent --show-error --retry 2 --max-time 60 --output "$temporary" "$url"
+if ! valid_wasm "$temporary"; then
+    printf '%s\n' 'Downloaded compiler is not a valid WASM binary.' >&2
+    exit 1
+fi
+
+mv -f "$temporary" "$destination"
+printf 'Cached MufiZ v%s WASM in %s\n' "$version" "$cache_dir"
+CACHE_SCRIPT
+    then
+        print_warning "Could not cache MufiZ v$version WASM. Some releases do not publish it."
+    fi
+}
+
 install_mufiz() {
     local version="$1" target uri temp_zip="$TEMP_DIR/mufiz.zip" binary
-    target=$(get_target)
-    uri="https://github.com/Mufi-Lang/MufiZ/releases/download/v${version}/mufiz_${version}_${target}.zip"
+    if toolchain_is_installed "$version"; then
+        print_step "Reusing cached MufiZ v$version"
+    elif [ "$(get_legacy_version)" = "$version" ]; then
+        print_step "Migrating installed MufiZ v$version into the toolchain store"
+        store_toolchain "$version" "$BIN_DIR/mufiz" || return 1
+    else
+        target=$(get_target)
+        uri="https://github.com/Mufi-Lang/MufiZ/releases/download/v${version}/mufiz_${version}_${target}.zip"
 
-    print_step "Downloading MufiZ v${version} for ${target}"
-    download_with_retry "$uri" "$temp_zip" || return 1
-    local binary_name=mufiz
-    if [ "$target" = "x86_64-windows" ]; then binary_name=mufiz.exe; fi
-    binary="$TEMP_DIR/$binary_name"
-    if ! unzip -p "$temp_zip" "$binary_name" > "$binary"; then
-        print_error "Failed to extract $binary_name from the release archive."
-        return 1
-    fi
-    if [ ! -s "$binary" ] || ! chmod 755 "$binary" ||
-       ! "$binary" --version >/dev/null 2>&1; then
-        print_error "The MufiZ binary for $target is missing or cannot run on this system."
-        return 1
+        print_step "Downloading MufiZ v${version} for ${target}"
+        download_with_retry "$uri" "$temp_zip" || return 1
+        local binary_name=mufiz
+        if [ "$target" = "x86_64-windows" ]; then binary_name=mufiz.exe; fi
+        binary="$TEMP_DIR/$binary_name"
+        if ! unzip -p "$temp_zip" "$binary_name" > "$binary" ||
+           ! [ -s "$binary" ] || ! store_toolchain "$version" "$binary"; then
+            print_error "Could not install the MufiZ toolchain for $target."
+            return 1
+        fi
     fi
 
     mkdir -p "$BIN_DIR" || return 1
     STAGE_DIR=$(mktemp -d "$BIN_DIR/.mufiz-install.XXXXXX") || return 1
-    cp "$binary" "$STAGE_DIR/mufiz" || return 1
+    stage_launcher "$STAGE_DIR/mufiz" || return 1
     if ! stage_manager "$STAGE_DIR/mufizup"; then
         print_error "Could not prepare the mufizup manager. Try downloading the installer to a file first."
         return 1
@@ -335,11 +446,13 @@ install_mufiz() {
     print_step "Installing MufiZ and mufizup to $BIN_DIR"
     INSTALL_IN_PROGRESS=1
     if ! mv -f "$STAGE_DIR/mufiz" "$BIN_DIR/mufiz" ||
-       ! mv -f "$STAGE_DIR/mufizup" "$BIN_DIR/mufizup"; then
+       ! mv -f "$STAGE_DIR/mufizup" "$BIN_DIR/mufizup" ||
+       ! select_toolchain "$version"; then
         print_error "Could not complete installation."
         return 1
     fi
     INSTALL_IN_PROGRESS=0
+    cache_wasm_compiler "$version"
     print_success "MufiZ v${version} and mufizup installed."
     case ":$PATH:" in
         *":$BIN_DIR:"*) ;;
@@ -384,7 +497,10 @@ cmd_install() {
     create_temp_dir
 
     local latest_version
-    latest_version=$(get_latest_version)
+    latest_version=$(get_current_version)
+    if [ "$latest_version" = "not_installed" ]; then
+        latest_version=$(get_latest_version)
+    fi
     install_mufiz "${latest_version#v}"
 }
 
@@ -412,18 +528,12 @@ cmd_install_version() {
 
     # Check if version exists
     print_step "Checking if version v$normalized_version exists"
-    if ! check_version_exists "$normalized_version"; then
+    if ! toolchain_is_installed "$normalized_version" && ! check_version_exists "$normalized_version"; then
         print_error "Version v$normalized_version does not exist"
         printf "\n%sHint:%s Use '%s list-versions' to see available versions\n" "$YELLOW" "$NC" "$0"
         exit 1
     fi
 
-    local current_version
-    current_version=$(get_current_version)
-    if [ "$current_version" = "$normalized_version" ] && [ -x "$BIN_DIR/mufizup" ]; then
-        print_success "MufiZ v$normalized_version and mufizup are already installed."
-        return
-    fi
     install_mufiz "$normalized_version"
 }
 
@@ -473,11 +583,6 @@ cmd_update() {
 
     local latest_version
     latest_version=$(get_latest_version)
-
-    if [ "v$current_version" = "$latest_version" ] && [ -x "$BIN_DIR/mufizup" ]; then
-        print_success "MufiZ is already up to date (v${current_version})"
-        exit 0
-    fi
 
     print_step "Updating from v${current_version} to ${latest_version}"
     install_mufiz "${latest_version#v}"

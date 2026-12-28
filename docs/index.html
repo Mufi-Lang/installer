@@ -64,13 +64,13 @@ mufizup --help</code></pre>
       <div class="wrap section-grid">
         <div>
           <h2 id="manager-title">Manage MufiZ</h2>
-          <p>The shell installer puts both commands in <code>/usr/local/bin</code>. Run the installer again if <code>mufizup</code> is missing.</p>
+          <p>The shell installer puts both commands in <code>/usr/local/bin</code>. Rerun the installer if either launcher is missing. It reuses the selected toolchain in <code>~/.mufiz</code>.</p>
         </div>
         <dl class="commands">
           <div><dt>Update MufiZ</dt><dd><code>sudo mufizup update</code></dd></div>
           <div><dt>List available versions</dt><dd><code>mufizup list-versions</code></dd></div>
           <div><dt>Install a specific version</dt><dd><code>sudo mufizup install-version 0.11.0</code></dd></div>
-          <div><dt>Uninstall MufiZ and mufizup</dt><dd><code>sudo mufizup remove</code></dd></div>
+          <div><dt>Remove both launchers</dt><dd><code>sudo mufizup remove</code></dd></div>
         </dl>
       </div>
     </section>
@@ -83,7 +83,7 @@ mufizup --help</code></pre>
       <div class="install-options">
         <details id="windows" open>
           <summary>PowerShell installer <span>Windows</span></summary>
-          <p>Installs MufiZ and mufizup for your Windows account. Open a new terminal after installation.</p>
+          <p>Installs both launchers for your Windows account. Rerun the installer to restore missing launchers using your saved toolchain. Open a new terminal after installation.</p>
           <pre><code>Invoke-WebRequest -UseBasicParsing `
   https://install.mufi-lang.org/installer.ps1 -OutFile installer.ps1
 .\installer.ps1 install</code></pre>
