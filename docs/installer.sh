@@ -19,6 +19,7 @@ TEMP_DIR=""
 STAGE_DIR=""
 BACKUP_DIR=""
 INSTALL_IN_PROGRESS=0
+USER_INSTALL=0
 
 print_banner() {
     if [ -t 1 ] && [ -n "${TERM:-}" ]; then clear || :; fi
@@ -35,7 +36,8 @@ EOF
 }
 
 print_usage() {
-    printf "Usage: %s%s%s {install|update|remove|install-version|list-versions}\n\n" "$BOLD" "$0" "$NC"
+    printf "Usage: %s%s%s [--user] {install|update|remove|install-version|list-versions}\n\n" "$BOLD" "$0" "$NC"
+    printf "  --user               Install to ~/.local/bin without sudo\n\n"
     printf "Commands:\n"
     printf "  install              Install latest MufiZ and MufiZUp\n"
     printf "  update               Update to latest version\n"
@@ -61,19 +63,28 @@ print_warning() {
 }
 
 check_root() {
-    if [ "$(id -u)" -ne 0 ]; then
-        print_error "This command needs permission to write to $BIN_DIR. Run it with sudo."
+    if [ "$USER_INSTALL" -eq 1 ]; then
+        if [ -n "${SUDO_UID:-}" ]; then
+            print_error "Run a --user installation without sudo."
+            exit 1
+        fi
+    elif [ "$(id -u)" -ne 0 ]; then
+        print_error "This command needs permission to write to $BIN_DIR. Run it with sudo, or use --user."
         exit 1
     fi
 }
 
 check_dependencies() {
     local missing_deps=""
-    for cmd in curl unzip grep sed mktemp; do
+    for cmd in curl unzip grep sed awk mktemp; do
         if ! command -v "$cmd" >/dev/null 2>&1; then
             missing_deps="$missing_deps $cmd"
         fi
     done
+
+    if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+        missing_deps="$missing_deps sha256sum"
+    fi
 
     if [ -n "$missing_deps" ]; then
         print_error "Missing dependencies:$missing_deps"
@@ -158,7 +169,7 @@ validate_version_format() {
 
 check_version_exists() {
     local version="$1"
-    local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases"
+    local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases?per_page=100"
 
     # Add 'v' prefix if not present
     if ! echo "$version" | grep -q '^v'; then
@@ -179,7 +190,7 @@ check_version_exists() {
 }
 
 get_available_versions() {
-    local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases"
+    local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases?per_page=100"
 
     curl -fsSL --max-time 30 "$api_url" | \
     grep -o '"tag_name": "v[^"]*"' | \
@@ -273,37 +284,56 @@ LAUNCHER
 }
 
 get_target() {
-    if [ "$OS" = "Windows_NT" ]; then
-        echo "x86_64-windows"
-        return
-    fi
-
-    case $(uname -sm) in
+    local arch libc=""
+    if [ -f /etc/os-release ] && grep -q '^ID=alpine' /etc/os-release; then libc="-musl"; fi
+    case "$(uname -sm)" in
         "Darwin x86_64")
             if [ "$(sysctl -in sysctl.proc_translated 2>/dev/null || :)" = "1" ]; then
                 echo "aarch64-macos"
             else
                 echo "x86_64-macos"
-            fi ;;
-        "Darwin arm64") echo "aarch64-macos" ;;
-        "Linux aarch64")
-            if grep -q "ID=alpine" "/etc/os-release" 2>/dev/null; then
-                echo "aarch64-linux-musl"
-            else
-                echo "aarch64-linux"
-            fi ;;
-        "Linux armv6l") echo "arm-linux-gnueabihf" ;;
-        "Linux armv7l") echo "arm-linux-gnueabihf" ;;
-        "Linux s390x") echo "s390x-linux" ;;
-        "Linux ppc64le") echo "powerpc64le-linux" ;;
-        "Linux riscv64") echo "riscv64-linux" ;;
+            fi
+            return ;;
+        "Darwin arm64") echo "aarch64-macos"; return ;;
+        "Linux x86_64") arch=x86_64 ;;
+        "Linux i386"|"Linux i686") arch=x86 ;;
+        "Linux aarch64"|"Linux arm64") arch=aarch64 ;;
+        "Linux armv6l"|"Linux armv7l")
+            if [ -n "$libc" ]; then echo "arm-linux-musleabihf"; else echo "arm-linux-gnueabihf"; fi
+            return ;;
+        "Linux ppc64le") arch=powerpc64le ;;
+        "Linux riscv64") arch=riscv64 ;;
         *)
-            if grep -q "ID=alpine" "/etc/os-release" 2>/dev/null; then
-                echo "x86_64-linux-musl"
-            else
-                echo "x86_64-linux"
-            fi ;;
+            print_error "Unsupported platform: $(uname -sm)"
+            return 1 ;;
     esac
+    echo "$arch-linux$libc"
+}
+
+verify_checksum() {
+    local version="$1" asset="$2" file="$3" release expected actual
+    release=$(curl -fsSL --max-time 30 "https://api.github.com/repos/Mufi-Lang/MufiZ/releases/tags/v$version") || {
+        print_error "Could not fetch the checksum for $asset."
+        return 1
+    }
+    expected=$(printf '%s\n' "$release" | awk -v name="\"name\": \"$asset\"" '
+        index($0, name) { found = 1 }
+        found && /"digest":/ { print; exit }' |
+        sed -n 's/.*"sha256:\([0-9a-f]*\)".*/\1/p')
+    if [ -z "$expected" ]; then
+        print_warning "No published checksum for $asset. Skipping verification."
+        return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$file")
+    else
+        actual=$(shasum -a 256 "$file")
+    fi
+    if [ "${actual%% *}" != "$expected" ]; then
+        print_error "Checksum mismatch for $asset."
+        return 1
+    fi
+    print_success "Checksum verified"
 }
 
 validate_download() {
@@ -373,6 +403,12 @@ stage_manager() {
 
 cache_wasm_compiler() {
     local version="$1"
+    local wasm="$HOME/.mufiz/compilers/$version/mufiz.wasm"
+    if [ -n "${SUDO_UID:-}" ]; then
+        wasm="$(run_as_owner sh -c 'printf %s "$HOME"')/.mufiz/compilers/$version/mufiz.wasm"
+    fi
+    local cached=0
+    if [ -f "$wasm" ]; then cached=1; fi
     if ! run_as_owner sh -s -- "$version" <<'CACHE_SCRIPT'
 set -eu
 version="$1"
@@ -405,6 +441,8 @@ printf 'Cached MufiZ v%s WASM in %s\n' "$version" "$cache_dir"
 CACHE_SCRIPT
     then
         print_warning "Could not cache MufiZ v$version WASM. Some releases do not publish it."
+    elif [ "$cached" -eq 0 ] && ! verify_checksum "$version" mufiz.wasm "$wasm"; then
+        run_as_owner rm -f "$wasm"
     fi
 }
 
@@ -416,11 +454,12 @@ install_mufiz() {
         print_step "Migrating installed MufiZ v$version into the toolchain store"
         store_toolchain "$version" "$BIN_DIR/mufiz" || return 1
     else
-        target=$(get_target)
+        target=$(get_target) || return 1
         uri="https://github.com/Mufi-Lang/MufiZ/releases/download/v${version}/mufiz_${version}_${target}.zip"
 
         print_step "Downloading MufiZ v${version} for ${target}"
         download_with_retry "$uri" "$temp_zip" || return 1
+        verify_checksum "$version" "mufiz_${version}_${target}.zip" "$temp_zip" || return 1
         local binary_name=mufiz
         if [ "$target" = "x86_64-windows" ]; then binary_name=mufiz.exe; fi
         binary="$TEMP_DIR/$binary_name"
@@ -607,7 +646,18 @@ trap 'exit 143' TERM
 main() {
     print_banner
 
-    case "$1" in
+    # A mufizup installed with --user keeps managing ~/.local/bin.
+    if [ "${1:-}" = "--user" ]; then
+        USER_INSTALL=1
+        shift
+    elif [ -n "${HOME:-}" ] && [ "${0%/*}" = "$HOME/.local/bin" ]; then
+        USER_INSTALL=1
+    fi
+    if [ "$USER_INSTALL" -eq 1 ]; then
+        BIN_DIR="${HOME:?No home directory}/.local/bin"
+    fi
+
+    case "${1:-}" in
         "install") check_root; cmd_install ;;
         "update") check_root; cmd_update ;;
         "remove") check_root; cmd_remove ;;

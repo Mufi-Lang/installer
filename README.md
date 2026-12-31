@@ -12,7 +12,10 @@ curl -fsSL https://install.mufi-lang.org/installer.sh \
 sudo sh ./mufiz-installer.sh install
 ```
 
-The launchers are installed in `/usr/local/bin`. Check the installation with:
+The launchers are installed in `/usr/local/bin`. To install without `sudo`, run `sh ./mufiz-installer.sh --user install`. The
+launchers go in `~/.local/bin`, which must be on your `PATH`.
+
+Check the installation with:
 
 ```sh
 mufiz --version
@@ -32,7 +35,7 @@ In PowerShell, download and run the Windows installer:
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -Uri https://install.mufi-lang.org/installer.ps1 -OutFile installer.ps1
-.\installer.ps1 install
+powershell -ExecutionPolicy Bypass -File .\installer.ps1 install
 ```
 
 The launchers are installed in `%LOCALAPPDATA%\MufiZ\bin` and added to
@@ -77,6 +80,11 @@ reports a warning and keeps the native installation.
 
 See the [website maintenance notes](docs/README.md) to preview the site and
 update its copy of the installer.
+
+### Full uninstall
+
+`remove` keeps your toolchains. To delete them too, remove the `~/.mufiz`
+directory afterwards.
 
 ## License
 

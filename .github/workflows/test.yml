@@ -1,0 +1,49 @@
+name: Test installers
+on: [push, pull_request]
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh -n installer.sh && cmp installer.sh docs/installer.sh
+      - name: System install
+        run: |
+          sudo sh ./installer.sh install
+          mufiz --version
+          sudo mufizup update
+          sudo mufizup remove
+      - name: User install
+        run: |
+          sh ./installer.sh --user install
+          "$HOME/.local/bin/mufiz" --version
+          "$HOME/.local/bin/mufizup" update
+          "$HOME/.local/bin/mufizup" remove
+  alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.22
+    steps:
+      - run: apk add --no-cache curl unzip
+      - uses: actions/checkout@v4
+      - run: |
+          sh ./installer.sh install
+          mufiz --version
+          mufizup update
+          mufizup remove
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File docs\installer.ps1 install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bin = "$env:LOCALAPPDATA\MufiZ\bin"
+          foreach ($command in @('mufiz.cmd --version', 'mufizup.cmd update', 'mufizup.cmd remove')) {
+              $name, $argument = $command -split ' '
+              & "$bin\$name" $argument
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

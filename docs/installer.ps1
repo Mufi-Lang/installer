@@ -28,6 +28,17 @@ function Test-MufiWasm([string]$Path) {
     }
 }
 
+function Test-MufiChecksum([string]$Path, $Asset) {
+    if ($Asset.digest -notmatch '^sha256:([0-9a-f]{64})$') {
+        Write-Warning "No published checksum for $($Asset.name). Skipping verification."
+        return
+    }
+    $expected = $Matches[1]
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $expected) {
+        throw "Checksum mismatch for $($Asset.name)."
+    }
+}
+
 function Cache-MufiWasm([string]$Version, $Release) {
     $temporary = $null
     try {
@@ -41,6 +52,7 @@ function Cache-MufiWasm([string]$Version, $Release) {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         $temporary = Join-Path $directory ('.mufiz.wasm.' + [guid]::NewGuid())
         Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $temporary -TimeoutSec 60
+        Test-MufiChecksum $temporary $asset
         if (!(Test-MufiWasm $temporary)) { throw 'Downloaded compiler is not a valid WASM binary.' }
         if (Test-Path -LiteralPath $destination -PathType Leaf) {
             [IO.File]::Replace($temporary, $destination, $null)
@@ -93,9 +105,11 @@ function Install-MufiRelease([string]$Version, $Release) {
     $stage = Join-Path $InstallRoot ('.install-' + [guid]::NewGuid())
     $backup = "$stage-backup"
     $payload = Join-Path $stage 'bin'
+    # Scripts live off PATH so PowerShell resolves the .cmd launchers first.
+    $scripts = Join-Path $payload 'lib'
     $toolchain = Join-Path $MufiHome "toolchains\$Version"
     $installedBinary = Join-Path $toolchain 'mufiz.exe'
-    New-Item -ItemType Directory -Path $payload -Force | Out-Null
+    New-Item -ItemType Directory -Path $scripts -Force | Out-Null
     try {
         if (Test-Path -LiteralPath $installedBinary -PathType Leaf) {
             Write-Host "Reusing cached MufiZ $Version"
@@ -122,6 +136,7 @@ function Install-MufiRelease([string]$Version, $Release) {
                 $unpacked = Join-Path $stage 'toolchain'
                 Write-Host "Downloading MufiZ $Version for $target"
                 Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
+                Test-MufiChecksum $archive $asset
                 Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
                 $binary = Join-Path $unpacked 'mufiz.exe'
             }
@@ -155,16 +170,16 @@ if (Test-Path -LiteralPath $selection -PathType Leaf) {
 }
 [Console]::Error.WriteLine('No MufiZ toolchain selected. Rerun the installer or run mufizup install.')
 exit 1
-'@ | Set-Content -LiteralPath (Join-Path $payload 'mufiz.ps1') -Encoding ascii
+'@ | Set-Content -LiteralPath (Join-Path $scripts 'mufiz.ps1') -Encoding ascii
         @'
 @echo off
-powershell.exe -NoProfile -File "%~dp0mufiz.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufiz.ps1" %*
 '@ | Set-Content -LiteralPath (Join-Path $payload 'mufiz.cmd') -Encoding ascii
 
-        Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $payload 'mufizup.ps1')
+        Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scripts 'mufizup.ps1')
         @'
 @echo off
-powershell.exe -NoProfile -File "%~dp0mufizup.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %*
 '@ | Set-Content -LiteralPath (Join-Path $payload 'mufizup.cmd') -Encoding ascii
 
         if (Test-Path -LiteralPath $BinDir) { Move-Item -LiteralPath $BinDir -Destination $backup }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Install MufiZ and the mufizup version manager on macOS and Linux.">
+  <meta name="description" content="Install MufiZ and the mufizup version manager on macOS, Linux, and Windows.">
   <link rel="canonical" href="https://install.mufi-lang.org/">
   <link rel="icon" href="assets/branding/icon-light.svg" type="image/svg+xml">
   <link rel="icon" href="assets/branding/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
@@ -40,13 +40,14 @@
         <h1 id="install-title">Install MufiZ</h1>
         <p class="intro">Get the MufiZ compiler and the <code>mufizup</code> version manager on macOS, Linux, or Windows.</p>
         <div class="actions">
-          <a class="button primary" href="installer.sh" download>Download installer.sh</a>
+          <a class="button primary" id="download" href="installer.sh" download>Download installer.sh</a>
           <a class="button secondary" href="https://github.com/Mufi-Lang/MufiZ/releases">View releases</a>
         </div>
       </div>
       <div class="terminal">
         <div class="terminal-header">
-          <span>macOS and Linux</span>
+          <span id="os-label">macOS and Linux</span>
+          <button id="os-switch" class="copy" type="button" hidden></button>
           <button class="copy" type="button" data-copy="install-command" hidden>Copy</button>
         </div>
         <pre><code id="install-command">curl -fsSL https://install.mufi-lang.org/installer.sh \
@@ -64,7 +65,7 @@ mufizup --help</code></pre>
       <div class="wrap section-grid">
         <div>
           <h2 id="manager-title">Manage MufiZ</h2>
-          <p>The shell installer puts both commands in <code>/usr/local/bin</code>. Rerun the installer if either launcher is missing. It reuses the selected toolchain in <code>~/.mufiz</code>.</p>
+          <p id="manager-note">The shell installer puts both commands in <code>/usr/local/bin</code>. Rerun the installer if either launcher is missing. It reuses the selected toolchain in <code>~/.mufiz</code>.</p>
         </div>
         <dl class="commands">
           <div><dt>Update MufiZ</dt><dd><code>sudo mufizup update</code></dd></div>
@@ -86,8 +87,22 @@ mufizup --help</code></pre>
           <p>Installs both launchers for your Windows account. Rerun the installer to restore missing launchers using your saved toolchain. Open a new terminal after installation.</p>
           <pre><code>Invoke-WebRequest -UseBasicParsing `
   https://install.mufi-lang.org/installer.ps1 -OutFile installer.ps1
-.\installer.ps1 install</code></pre>
+powershell -ExecutionPolicy Bypass -File .\installer.ps1 install</code></pre>
           <p><a href="installer.ps1" download>Download installer.ps1</a></p>
+        </details>
+        <details>
+          <summary>Supported platforms and requirements</summary>
+          <p>macOS (Intel and Apple silicon), Linux (x86, x86_64, ARM, AArch64, RISC-V 64, PowerPC64 LE), and Windows (x86_64 and ARM64).</p>
+          <p>macOS and Linux need <code>curl</code>, <code>unzip</code>, <code>awk</code>, and <code>sha256sum</code> or <code>shasum</code>. Windows needs PowerShell 5.1 or later.</p>
+        </details>
+        <details>
+          <summary>Install without sudo <span>macOS and Linux</span></summary>
+          <p>Installs to <code>~/.local/bin</code>, which must be on your <code>PATH</code>.</p>
+          <pre><code>sh ./installer.sh --user install</code></pre>
+        </details>
+        <details>
+          <summary>Full uninstall</summary>
+          <p>Run <code>mufizup remove</code> (with <code>sudo</code> for a system install), then delete the <code>.mufiz</code> folder in your home directory to remove toolchains and caches.</p>
         </details>
         <details>
           <summary>Install from a downloaded script</summary>
