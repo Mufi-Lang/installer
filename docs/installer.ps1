@@ -179,8 +179,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufiz.ps1" %*
         Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scripts 'mufizup.ps1')
         @'
 @echo off
-setlocal EnableDelayedExpansion
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %* & exit /b !ERRORLEVEL!
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %*
 '@ | Set-Content -LiteralPath (Join-Path $payload 'mufizup.cmd') -Encoding ascii
 
         if (Test-Path -LiteralPath $BinDir) { Move-Item -LiteralPath $BinDir -Destination $backup }
@@ -245,7 +244,16 @@ switch ($args[0]) {
             ForEach-Object { $_.tag_name }
     }
     'remove' {
-        if (Test-Path -LiteralPath $BinDir) { Remove-Item -LiteralPath $BinDir -Recurse -Force }
+        if ($PSScriptRoot -eq (Join-Path $BinDir 'lib')) {
+            # cmd.exe is still reading mufizup.cmd, so delete it after it exits.
+            Get-ChildItem -LiteralPath $BinDir -Force | Where-Object { $_.Name -ne 'mufizup.cmd' } |
+                Remove-Item -Recurse -Force
+            $launcher = Join-Path $BinDir 'mufizup.cmd'
+            Start-Process -FilePath $env:ComSpec -WindowStyle Hidden -WorkingDirectory $env:TEMP `
+                -ArgumentList "/d /c ping -n 3 127.0.0.1 >nul & del /q `"$launcher`" & rmdir `"$BinDir`""
+        } elseif (Test-Path -LiteralPath $BinDir) {
+            Remove-Item -LiteralPath $BinDir -Recurse -Force
+        }
         Set-MufiPath $false
         Write-Host 'Removed the MufiZ script installation and its user PATH entry.'
     }
