@@ -55,7 +55,7 @@ function Cache-MufiWasm([string]$Version, $Release) {
         Test-MufiChecksum $temporary $asset
         if (!(Test-MufiWasm $temporary)) { throw 'Downloaded compiler is not a valid WASM binary.' }
         if (Test-Path -LiteralPath $destination -PathType Leaf) {
-            [IO.File]::Replace($temporary, $destination, $null)
+            [IO.File]::Replace($temporary, $DefaultFile, [NullString]::Value)
         } else {
             [IO.File]::Move($temporary, $destination)
         }
@@ -92,7 +92,7 @@ function Save-Default([string]$Version) {
     try {
         Set-Content -LiteralPath $temporary -Value $Version -Encoding ascii
         if (Test-Path -LiteralPath $DefaultFile -PathType Leaf) {
-            [IO.File]::Replace($temporary, $DefaultFile, $null)
+            [IO.File]::Replace($temporary, $DefaultFile, [NullString]::Value)
         } else {
             [IO.File]::Move($temporary, $DefaultFile)
         }
