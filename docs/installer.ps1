@@ -55,7 +55,7 @@ function Cache-MufiWasm([string]$Version, $Release) {
         Test-MufiChecksum $temporary $asset
         if (!(Test-MufiWasm $temporary)) { throw 'Downloaded compiler is not a valid WASM binary.' }
         if (Test-Path -LiteralPath $destination -PathType Leaf) {
-            [IO.File]::Replace($temporary, $DefaultFile, [NullString]::Value)
+            [IO.File]::Replace($temporary, $destination, [NullString]::Value)
         } else {
             [IO.File]::Move($temporary, $destination)
         }
@@ -179,7 +179,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufiz.ps1" %*
         Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scripts 'mufizup.ps1')
         @'
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %*
+setlocal EnableDelayedExpansion
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %* & exit /b !ERRORLEVEL!
 '@ | Set-Content -LiteralPath (Join-Path $payload 'mufizup.cmd') -Encoding ascii
 
         if (Test-Path -LiteralPath $BinDir) { Move-Item -LiteralPath $BinDir -Destination $backup }
