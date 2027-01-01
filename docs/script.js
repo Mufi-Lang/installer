@@ -32,7 +32,6 @@ const windows = {
   other: "Show macOS and Linux",
 };
 const osSwitch = document.querySelector("#os-switch");
-const managerCommands = [...document.querySelectorAll(".commands code")].map((code) => [code, code.textContent]);
 let os;
 
 function showOs(next) {
@@ -43,9 +42,6 @@ function showOs(next) {
   download.href = os.file;
   download.textContent = `Download ${os.file}`;
   document.querySelector("#manager-note").innerHTML = os.note;
-  for (const [code, text] of managerCommands) {
-    code.textContent = os === windows ? text.replace(/^sudo /, "") : text;
-  }
   osSwitch.textContent = os.other;
 }
 

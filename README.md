@@ -9,11 +9,11 @@ and a downloadable copy of the script.
 ```sh
 curl -fsSL https://install.mufi-lang.org/installer.sh \
   -o mufiz-installer.sh &&
-sudo sh ./mufiz-installer.sh install
+sh ./mufiz-installer.sh install
 ```
 
-The launchers are installed in `/usr/local/bin`. To install without `sudo`, run `sh ./mufiz-installer.sh --user install`. The
-launchers go in `~/.local/bin`, which must be on your `PATH`.
+The launchers are installed in `~/.local/bin`. To install for all users in `/usr/local/bin`, run
+`sudo sh ./mufiz-installer.sh --system install`.
 
 Check the installation with:
 
@@ -22,12 +22,12 @@ mufiz --version
 mufizup --help
 ```
 
-If your shell cannot find the commands, try `/usr/local/bin/mufiz --version`
-and `/usr/local/bin/mufizup --help`. If those work, add `/usr/local/bin` to
+If your shell cannot find the commands, try `~/.local/bin/mufiz --version`
+and `~/.local/bin/mufizup --help`. If those work, add `~/.local/bin` to
 your shell's `PATH`. Rerun the install command if either launcher is missing.
 
-You can also [download the script from GitHub](https://raw.githubusercontent.com/Mufi-Lang/installer/main/installer.sh)
-and run `sudo sh ./installer.sh install` from the download directory.
+You can also [download the script from GitHub](https://raw.githubusercontent.com/Mufi-Lang/installer/main/docs/installer.sh)
+and run `sh ./installer.sh install` from the download directory.
 
 ## Install on Windows
 
@@ -46,11 +46,11 @@ your user PATH. Open a new terminal and run `mufiz --version` and
 
 | Command | What it does |
 | --- | --- |
-| `sudo mufizup install` | Restores both launchers and reuses the selected toolchain. A fresh install uses the latest stable release. |
-| `sudo mufizup update` | Checks for the latest stable release and selects it. |
+| `mufizup install` | Restores both launchers and reuses the selected toolchain. A fresh install uses the latest stable release. |
+| `mufizup update` | Checks for the latest stable release and selects it. |
 | `mufizup list-versions` | Lists published version tags. |
-| `sudo mufizup install-version 0.11.0` | Selects a specific release, downloading it only if needed. |
-| `sudo mufizup remove` | Removes both launchers and keeps your toolchains and WASM cache. |
+| `mufizup install-version 0.11.0` | Selects a specific release, downloading it only if needed. |
+| `mufizup remove` | Removes both launchers and keeps your toolchains and WASM cache. |
 | `mufizup --help` | Shows command usage. |
 
 ### Toolchains and recovery

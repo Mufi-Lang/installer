@@ -19,7 +19,7 @@ TEMP_DIR=""
 STAGE_DIR=""
 BACKUP_DIR=""
 INSTALL_IN_PROGRESS=0
-USER_INSTALL=0
+SYSTEM_INSTALL=0
 
 print_banner() {
     if [ -t 1 ] && [ -n "${TERM:-}" ]; then clear || :; fi
@@ -36,14 +36,16 @@ EOF
 }
 
 print_usage() {
-    printf "Usage: %s%s%s [--user] {install|update|remove|install-version|list-versions}\n\n" "$BOLD" "$0" "$NC"
-    printf "  --user               Install to ~/.local/bin without sudo\n\n"
+    printf "Usage: %s%s%s [--system] {install|update|remove|install-version|uninstall-version|list|list-versions}\n\n" "$BOLD" "$0" "$NC"
+    printf "  --system             Use /usr/local/bin (needs sudo) instead of ~/.local/bin\n\n"
     printf "Commands:\n"
     printf "  install              Install latest MufiZ and MufiZUp\n"
     printf "  update               Update to latest version\n"
     printf "  remove               Uninstall MufiZ\n"
     printf "  install-version VER  Install specific version (e.g., 1.2.3 or v1.2.3)\n"
     printf "  list-versions        List available versions\n"
+    printf "  list                 List installed toolchains\n"
+    printf "  uninstall-version V  Delete an installed toolchain\n"
 }
 
 print_step() {
@@ -62,14 +64,14 @@ print_warning() {
     printf "%s⚠%s %s\n" "$YELLOW" "$NC" "$1"
 }
 
-check_root() {
-    if [ "$USER_INSTALL" -eq 1 ]; then
-        if [ -n "${SUDO_UID:-}" ]; then
-            print_error "Run a --user installation without sudo."
+check_permissions() {
+    if [ "$SYSTEM_INSTALL" -eq 1 ]; then
+        if [ "$(id -u)" -ne 0 ]; then
+            print_error "A system install writes to $BIN_DIR. Run it with sudo."
             exit 1
         fi
-    elif [ "$(id -u)" -ne 0 ]; then
-        print_error "This command needs permission to write to $BIN_DIR. Run it with sudo, or use --user."
+    elif [ -n "${SUDO_UID:-}" ]; then
+        print_error "Run without sudo, or add --system to use /usr/local/bin."
         exit 1
     fi
 }
@@ -138,19 +140,14 @@ restore_backup() {
 }
 
 get_latest_version() {
-    local version
-    version=$(curl -fsSL --max-time 30 https://api.github.com/repos/Mufi-Lang/MufiZ/releases/latest |
-    grep -o '"tag_name": "v[^"]*' | cut -d'"' -f4) || {
-        print_error "Failed to fetch latest version from GitHub"
-        exit 1
-    }
-
-    if ! validate_version_format "$version" >/dev/null; then
-        print_error "Could not determine latest version"
-        exit 1
-    fi
-
-    echo "$version"
+    local url
+    url=$(curl -fsSL --max-time 30 -o /dev/null -w '%{url_effective}' \
+        "https://github.com/Mufi-Lang/MufiZ/releases/latest") || url=""
+    case "${url##*/}" in
+        v[0-9]*) echo "${url##*/}" ;;
+        *) print_error "Could not find the latest MufiZ release." >&2
+           return 1 ;;
+    esac
 }
 
 validate_version_format() {
@@ -168,25 +165,8 @@ validate_version_format() {
 }
 
 check_version_exists() {
-    local version="$1"
-    local api_url="https://api.github.com/repos/Mufi-Lang/MufiZ/releases?per_page=100"
-
-    # Add 'v' prefix if not present
-    if ! echo "$version" | grep -q '^v'; then
-        version="v$version"
-    fi
-
-    local exists
-    exists=$(curl -fsSL --max-time 30 "$api_url" | grep -o "\"tag_name\": \"$version\"" | head -1) || {
-        print_error "Failed to check version availability"
-        exit 1
-    }
-
-    if [ -z "$exists" ]; then
-        return 1
-    fi
-
-    return 0
+    curl -fsSL --max-time 30 -o /dev/null \
+        "https://github.com/Mufi-Lang/MufiZ/releases/tag/v$1" 2>/dev/null
 }
 
 get_available_versions() {
@@ -493,9 +473,13 @@ install_mufiz() {
     INSTALL_IN_PROGRESS=0
     cache_wasm_compiler "$version"
     print_success "MufiZ v${version} and mufizup installed."
+    if [ "$SYSTEM_INSTALL" -eq 0 ] && [ -e /usr/local/bin/mufizup ]; then
+        print_warning "An older system install may take priority. Remove it with: sudo /usr/local/bin/mufizup remove"
+    fi
     case ":$PATH:" in
         *":$BIN_DIR:"*) ;;
-        *) print_warning "Add $BIN_DIR to your shell PATH to run mufiz and mufizup." ;;
+        *) print_warning "Add $BIN_DIR to your PATH by putting this line in your shell profile:"
+           printf '  export PATH="%s:$PATH"\n' "$BIN_DIR" ;;
     esac
 }
 
@@ -627,6 +611,46 @@ cmd_update() {
     install_mufiz "${latest_version#v}"
 }
 
+cmd_list() {
+    run_as_owner sh -s <<'LIST_SCRIPT'
+selected=$(cat "$HOME/.mufiz/default" 2>/dev/null)
+found=0
+for directory in "$HOME/.mufiz/toolchains"/*/; do
+    [ -d "$directory" ] || continue
+    version=${directory%/}
+    version=${version##*/}
+    found=1
+    if [ "$version" = "$selected" ]; then
+        echo "$version (default)"
+    else
+        echo "$version"
+    fi
+done
+if [ "$found" -eq 0 ]; then echo "No toolchains installed."; fi
+LIST_SCRIPT
+}
+
+cmd_uninstall_version() {
+    local version
+    version=$(validate_version_format "${1:-}") || {
+        print_error "Usage: mufizup uninstall-version <version>"
+        exit 1
+    }
+    run_as_owner sh -s -- "$version" <<'UNINSTALL_SCRIPT'
+version="$1"
+root="${HOME:?No home directory}/.mufiz"
+if [ "$(cat "$root/default" 2>/dev/null)" = "$version" ]; then
+    echo "$version is the default. Switch with install-version first." >&2
+    exit 1
+fi
+if [ ! -d "$root/toolchains/$version" ] && [ ! -d "$root/compilers/$version" ]; then
+    echo "$version is not installed." >&2
+    exit 1
+fi
+rm -rf "$root/toolchains/$version" "$root/compilers/$version" && echo "Uninstalled $version."
+UNINSTALL_SCRIPT
+}
+
 cmd_remove() {
     print_step "Removing MufiZ"
     check_process_running
@@ -646,22 +670,24 @@ trap 'exit 143' TERM
 main() {
     print_banner
 
-    # A mufizup installed with --user keeps managing ~/.local/bin.
-    if [ "${1:-}" = "--user" ]; then
-        USER_INSTALL=1
+    # A mufizup installed in /usr/local/bin keeps managing it.
+    if [ "${1:-}" = "--system" ]; then
+        SYSTEM_INSTALL=1
         shift
-    elif [ -n "${HOME:-}" ] && [ "${0%/*}" = "$HOME/.local/bin" ]; then
-        USER_INSTALL=1
+    elif [ "$0" = "/usr/local/bin/mufizup" ]; then
+        SYSTEM_INSTALL=1
     fi
-    if [ "$USER_INSTALL" -eq 1 ]; then
+    if [ "$SYSTEM_INSTALL" -eq 0 ]; then
         BIN_DIR="${HOME:?No home directory}/.local/bin"
     fi
 
     case "${1:-}" in
-        "install") check_root; cmd_install ;;
-        "update") check_root; cmd_update ;;
-        "remove") check_root; cmd_remove ;;
-        "install-version") check_root; cmd_install_version "$2" ;;
+        "install") check_permissions; cmd_install ;;
+        "update") check_permissions; cmd_update ;;
+        "remove") check_permissions; cmd_remove ;;
+        "install-version") check_permissions; cmd_install_version "$2" ;;
+        "list") cmd_list ;;
+        "uninstall-version") cmd_uninstall_version "${2:-}" ;;
         "list-versions") check_dependencies; cmd_list_versions ;;
         -h|--help|help) print_usage ;;
         *) print_usage; exit 1 ;;

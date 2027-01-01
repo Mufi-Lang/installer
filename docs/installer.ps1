@@ -2,8 +2,16 @@
 # Requires Windows PowerShell 5.1 or PowerShell 7 on Windows.
 $ErrorActionPreference = 'Stop'
 
-function Get-StableRelease {
-    Invoke-RestMethod 'https://api.github.com/repos/Mufi-Lang/MufiZ/releases/latest'
+function Get-LatestVersion {
+    $response = Invoke-WebRequest -UseBasicParsing -Method Head -TimeoutSec 30 `
+        -Uri 'https://github.com/Mufi-Lang/MufiZ/releases/latest'
+    # Windows PowerShell 5.1 and PowerShell 7 expose the redirected URL differently.
+    $uri = $response.BaseResponse.ResponseUri
+    if (!$uri) { $uri = $response.BaseResponse.RequestMessage.RequestUri }
+    if ($uri.AbsoluteUri -cnotmatch '/tag/v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
+        throw 'Could not find the latest MufiZ release.'
+    }
+    return $Matches[1]
 }
 
 function Set-MufiPath([bool]$Present) {
@@ -28,31 +36,29 @@ function Test-MufiWasm([string]$Path) {
     }
 }
 
-function Test-MufiChecksum([string]$Path, $Asset) {
-    if ($Asset.digest -notmatch '^sha256:([0-9a-f]{64})$') {
-        Write-Warning "No published checksum for $($Asset.name). Skipping verification."
+function Test-MufiChecksum([string]$Path, [string]$Version, [string]$Name) {
+    $release = Invoke-RestMethod "https://api.github.com/repos/Mufi-Lang/MufiZ/releases/tags/v$Version"
+    $asset = $release.assets | Where-Object { $_.name -ceq $Name } | Select-Object -First 1
+    if ($asset.digest -notmatch '^sha256:([0-9a-f]{64})$') {
+        Write-Warning "No published checksum for $Name. Skipping verification."
         return
     }
     $expected = $Matches[1]
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $expected) {
-        throw "Checksum mismatch for $($Asset.name)."
+        throw "Checksum mismatch for $Name."
     }
 }
 
-function Cache-MufiWasm([string]$Version, $Release) {
+function Cache-MufiWasm([string]$Version) {
     $temporary = $null
     try {
         $directory = Join-Path $MufiHome "compilers\$version"
         $destination = Join-Path $directory 'mufiz.wasm'
         if (Test-MufiWasm $destination) { return }
-        if (!$Release) { $Release = Get-MufiRelease $Version }
-        $asset = $Release.assets | Where-Object { $_.name -ceq 'mufiz.wasm' } | Select-Object -First 1
-        if (!$asset) { throw 'This release has no mufiz.wasm asset.' }
-
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         $temporary = Join-Path $directory ('.mufiz.wasm.' + [guid]::NewGuid())
-        Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $temporary -TimeoutSec 60
-        Test-MufiChecksum $temporary $asset
+        Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Mufi-Lang/MufiZ/releases/download/v$Version/mufiz.wasm" -OutFile $temporary -TimeoutSec 60
+        Test-MufiChecksum $temporary $Version mufiz.wasm
         if (!(Test-MufiWasm $temporary)) { throw 'Downloaded compiler is not a valid WASM binary.' }
         if (Test-Path -LiteralPath $destination -PathType Leaf) {
             [IO.File]::Replace($temporary, $destination, [NullString]::Value)
@@ -67,10 +73,6 @@ function Cache-MufiWasm([string]$Version, $Release) {
     }
 }
 
-function Get-MufiRelease([string]$Version) {
-    Invoke-RestMethod "https://api.github.com/repos/Mufi-Lang/MufiZ/releases/tags/v$Version"
-}
-
 function Get-CurrentVersion {
     foreach ($path in @($DefaultFile, (Join-Path $BinDir 'version.txt'))) {
         if (Test-Path -LiteralPath $path -PathType Leaf) {
@@ -78,13 +80,6 @@ function Get-CurrentVersion {
             if ($value -cmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$') { return $value }
         }
     }
-}
-
-function Get-ReleaseVersion($Release) {
-    if ($Release.tag_name -cnotmatch '^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
-        throw 'GitHub did not return a recognized MufiZ release tag.'
-    }
-    return $Matches[1]
 }
 
 function Save-Default([string]$Version) {
@@ -101,7 +96,7 @@ function Save-Default([string]$Version) {
     }
 }
 
-function Install-MufiRelease([string]$Version, $Release) {
+function Install-MufiRelease([string]$Version) {
     $stage = Join-Path $InstallRoot ('.install-' + [guid]::NewGuid())
     $backup = "$stage-backup"
     $payload = Join-Path $stage 'bin'
@@ -122,21 +117,18 @@ function Install-MufiRelease([string]$Version, $Release) {
                 $binary = $legacyBinary
                 Write-Host "Migrating installed MufiZ $Version into the toolchain store"
             } else {
-                if (!$Release) { $Release = Get-MufiRelease $Version }
                 switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
                     'X64' { $target = 'x86_64-windows' }
                     'Arm64' { $target = 'aarch64-windows' }
                     default { throw 'The installer supports 64-bit Intel and ARM Windows.' }
                 }
                 $assetName = "mufiz_${Version}_${target}.zip"
-                $asset = $Release.assets | Where-Object { $_.name -ceq $assetName } | Select-Object -First 1
-                if (!$asset) { throw "Release v$Version has no $assetName asset." }
 
                 $archive = Join-Path $stage 'mufiz.zip'
                 $unpacked = Join-Path $stage 'toolchain'
                 Write-Host "Downloading MufiZ $Version for $target"
-                Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
-                Test-MufiChecksum $archive $asset
+                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/Mufi-Lang/MufiZ/releases/download/v$Version/$assetName" -OutFile $archive
+                Test-MufiChecksum $archive $Version $assetName
                 Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
                 $binary = Join-Path $unpacked 'mufiz.exe'
             }
@@ -195,7 +187,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %
             throw
         }
         if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
-        Cache-MufiWasm $Version $Release
+        Cache-MufiWasm $Version
         Write-Host "Installed MufiZ $version and mufizup in $BinDir. Open a new terminal to use them."
     } finally {
         Remove-Item -LiteralPath $stage -Recurse -Force
@@ -203,7 +195,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\mufizup.ps1" %
 }
 
 function Show-Usage {
-    Write-Host 'Usage: mufizup install | update | install-version VER | list-versions | remove'
+    Write-Host 'Usage: mufizup install | update | install-version VER | uninstall-version VER | list | list-versions | remove'
 }
 
 if ($args.Count -eq 0 -or $args[0] -in @('-h', '--help', 'help')) {
@@ -221,22 +213,37 @@ $DefaultFile = Join-Path $MufiHome 'default'
 switch ($args[0]) {
     'install' {
         $version = Get-CurrentVersion
-        $release = $null
-        if (!$version) {
-            $release = Get-StableRelease
-            $version = Get-ReleaseVersion $release
-        }
-        Install-MufiRelease $version $release
+        if (!$version) { $version = Get-LatestVersion }
+        Install-MufiRelease $version
     }
     'update' {
-        $release = Get-StableRelease
-        Install-MufiRelease (Get-ReleaseVersion $release) $release
+        Install-MufiRelease (Get-LatestVersion)
     }
     'install-version' {
         if ($args.Count -lt 2 -or $args[1] -cnotmatch '^v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
             throw 'Provide a version such as 0.11.0 or v0.11.0.'
         }
-        Install-MufiRelease $Matches[1] $null
+        Install-MufiRelease $Matches[1]
+    }
+    'list' {
+        $selected = Get-CurrentVersion
+        $toolchains = @(Get-ChildItem -LiteralPath (Join-Path $MufiHome 'toolchains') -Directory -ErrorAction SilentlyContinue)
+        if (!$toolchains) { Write-Host 'No toolchains installed.' }
+        foreach ($toolchain in $toolchains) {
+            if ($toolchain.Name -eq $selected) { "$($toolchain.Name) (default)" } else { $toolchain.Name }
+        }
+    }
+    'uninstall-version' {
+        if ($args.Count -lt 2 -or $args[1] -cnotmatch '^v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
+            throw 'Provide a version such as 0.11.0 or v0.11.0.'
+        }
+        $version = $Matches[1]
+        if ($version -eq (Get-CurrentVersion)) { throw "$version is the default. Switch with install-version first." }
+        $paths = @('toolchains', 'compilers' | ForEach-Object { Join-Path $MufiHome "$_\$version" } |
+            Where-Object { Test-Path -LiteralPath $_ })
+        if (!$paths) { throw "$version is not installed." }
+        $paths | ForEach-Object { Remove-Item -LiteralPath $_ -Recurse -Force }
+        Write-Host "Uninstalled $version."
     }
     'list-versions' {
         Invoke-RestMethod 'https://api.github.com/repos/Mufi-Lang/MufiZ/releases?per_page=100' |

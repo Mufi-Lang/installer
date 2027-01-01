@@ -52,7 +52,7 @@
         </div>
         <pre><code id="install-command">curl -fsSL https://install.mufi-lang.org/installer.sh \
   -o mufiz-installer.sh &amp;&amp; \
-sudo sh ./mufiz-installer.sh install</code></pre>
+sh ./mufiz-installer.sh install</code></pre>
         <div class="terminal-check">
           <p>Check the installation</p>
           <pre><code>mufiz --version
@@ -65,13 +65,13 @@ mufizup --help</code></pre>
       <div class="wrap section-grid">
         <div>
           <h2 id="manager-title">Manage MufiZ</h2>
-          <p id="manager-note">The shell installer puts both commands in <code>/usr/local/bin</code>. Rerun the installer if either launcher is missing. It reuses the selected toolchain in <code>~/.mufiz</code>.</p>
+          <p id="manager-note">The shell installer puts both commands in <code>~/.local/bin</code>. Rerun the installer if either launcher is missing. It reuses the selected toolchain in <code>~/.mufiz</code>.</p>
         </div>
         <dl class="commands">
-          <div><dt>Update MufiZ</dt><dd><code>sudo mufizup update</code></dd></div>
+          <div><dt>Update MufiZ</dt><dd><code>mufizup update</code></dd></div>
           <div><dt>List available versions</dt><dd><code>mufizup list-versions</code></dd></div>
-          <div><dt>Install a specific version</dt><dd><code>sudo mufizup install-version 0.11.0</code></dd></div>
-          <div><dt>Remove both launchers</dt><dd><code>sudo mufizup remove</code></dd></div>
+          <div><dt>Install a specific version</dt><dd><code>mufizup install-version 0.11.0</code></dd></div>
+          <div><dt>Remove both launchers</dt><dd><code>mufizup remove</code></dd></div>
         </dl>
       </div>
     </section>
@@ -96,18 +96,18 @@ powershell -ExecutionPolicy Bypass -File .\installer.ps1 install</code></pre>
           <p>macOS and Linux need <code>curl</code>, <code>unzip</code>, <code>awk</code>, and <code>sha256sum</code> or <code>shasum</code>. Windows needs PowerShell 5.1 or later.</p>
         </details>
         <details>
-          <summary>Install without sudo <span>macOS and Linux</span></summary>
-          <p>Installs to <code>~/.local/bin</code>, which must be on your <code>PATH</code>.</p>
-          <pre><code>sh ./installer.sh --user install</code></pre>
+          <summary>Install for all users <span>macOS and Linux</span></summary>
+          <p>Installs to <code>/usr/local/bin</code> instead of <code>~/.local/bin</code>.</p>
+          <pre><code>sudo sh ./installer.sh --system install</code></pre>
         </details>
         <details>
           <summary>Full uninstall</summary>
-          <p>Run <code>mufizup remove</code> (with <code>sudo</code> for a system install), then delete the <code>.mufiz</code> folder in your home directory to remove toolchains and caches.</p>
+          <p>Run <code>mufizup remove</code> (with <code>sudo</code> for an all-users install), then delete the <code>.mufiz</code> folder in your home directory to remove toolchains and caches.</p>
         </details>
         <details>
           <summary>Install from a downloaded script</summary>
           <p>Download the script above, then run this command from the directory containing <code>installer.sh</code>.</p>
-          <pre><code>sudo sh ./installer.sh install</code></pre>
+          <pre><code>sh ./installer.sh install</code></pre>
         </details>
       </div>
     </section>

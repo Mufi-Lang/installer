@@ -9,19 +9,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: sh -n installer.sh && cmp installer.sh docs/installer.sh
-      - name: System install
-        run: |
-          sudo sh ./installer.sh install
-          mufiz --version
-          sudo mufizup update
-          sudo mufizup remove
+      - run: sh -n docs/installer.sh
       - name: User install
         run: |
-          sh ./installer.sh --user install
+          sh ./docs/installer.sh install
           "$HOME/.local/bin/mufiz" --version
           "$HOME/.local/bin/mufizup" update
+          "$HOME/.local/bin/mufizup" list
           "$HOME/.local/bin/mufizup" remove
+      - name: System install
+        run: |
+          sudo sh ./docs/installer.sh --system install
+          /usr/local/bin/mufiz --version
+          sudo /usr/local/bin/mufizup update
+          sudo /usr/local/bin/mufizup remove
   alpine:
     runs-on: ubuntu-latest
     container: alpine:3.22
@@ -29,7 +30,7 @@ jobs:
       - run: apk add --no-cache curl unzip
       - uses: actions/checkout@v4
       - run: |
-          sh ./installer.sh install
+          sh ./docs/installer.sh --system install
           mufiz --version
           mufizup update
           mufizup remove

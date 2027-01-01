@@ -19,13 +19,10 @@ be previewed at `/404.html`.
 
 ## Update the installer
 
-Edit the root `installer.sh` first. Sync the web copy and check both scripts:
+The shell installer lives only at `docs/installer.sh`. Check it with:
 
 ```sh
-cp installer.sh docs/installer.sh
-sh -n installer.sh
 sh -n docs/installer.sh
-cmp installer.sh docs/installer.sh
 ```
 
 The Windows installer is maintained directly in `docs/installer.ps1`.
